@@ -110,6 +110,32 @@ def main():
         (source/'updater.ini').write_text('feed=http://127.0.0.1:1/latest\n')
         inspect('in-app-offline-is-error',ok=False)
         (source/'updater.ini').write_text(f'feed={base}/latest\n')
+        stage_cache=root/'stage-cache'
+        def stage(name,current='1.11.0',expected=None,ok=True,flags=()):
+            report=root/f'{len(evidence):02}-{name}.json'
+            p=subprocess.run([str(project/'bin/UpdaterTests.exe'),'stage',str(source),str(stage_cache),current,str(public),str(report),*flags],capture_output=True,text=True,timeout=20)
+            r=json.loads(report.read_text());assert (p.returncode==0)==ok,(name,r)
+            if expected:assert r.get('outcome')==expected,(name,r)
+            evidence.append(dict(name=name,passed=True,**r));return r
+        stage('stage-up-to-date',current='1.11.1',expected='up-to-date')
+        assert not stage_cache.exists()
+        stage('stage-ahead',current='1.11.2',expected='ahead')
+        stage_cache.mkdir();(stage_cache/'current.txt').write_text('1.10.0')
+        stage('stage-download-verified',expected='staged')
+        assert (stage_cache/'current.txt').read_text()=='1.10.0' and not data.exists()
+        assert (stage_cache/'versions/1.11.1/BatHoangManager.exe').read_bytes()==(new/'BatHoangManager.exe').read_bytes()
+        start=len(requests);stage('stage-repeat-no-payload-download',expected='staged')
+        assert not any(x.endswith('.exe') for x in requests[start:])
+        stage('stage-cancel-keeps-current',ok=False,flags=('--cancel',))
+        serve(broken);(latest/'release.sig').write_bytes(bytes(384))
+        stage('stage-bad-signature-keeps-current',ok=False)
+        serve(broken);original_exe=(broken/'BatHoangManager.exe').read_bytes();(broken/'BatHoangManager.exe').write_bytes(original_exe[:-512])
+        stage('stage-bad-payload-keeps-current',ok=False)
+        assert not (stage_cache/'versions/1.11.2').exists() and not (stage_cache/'staging').exists()
+        (broken/'BatHoangManager.exe').write_bytes(original_exe)
+        (stage_cache/'blocked.txt').write_text('1.11.2');stage('stage-blocked-release-keeps-current',ok=False)
+        assert (stage_cache/'current.txt').read_text()=='1.10.0' and not data.exists()
+        serve(new)
         r = run('first-online-update', 'updated', flags=('--software-rendering','--eco-mode','3','--open-card','synthetic card'))
         assert r['version'] == '1.11.1'
         cli = (data/'fixture.txt').read_text()

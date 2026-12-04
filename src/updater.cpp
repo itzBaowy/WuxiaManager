@@ -2,6 +2,7 @@
 #include <winhttp.h>
 #include <bcrypt.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <fstream>
 #include <sstream>
 #include <array>
@@ -193,9 +194,8 @@ bool Running(const Options& o) {
     }
     return false;
 }
-DWORD Launch(const Options& o, const std::string& version) {
+DWORD LaunchExe(const Options& o, const fs::path& exe) {
     Cancel(o);
-    auto exe = VersionDir(o, version) / L"BatHoangManager.exe";
     auto eventName = L"Local\\BhlUpdateReady-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
     Handle ready{CreateEventW(nullptr, TRUE, FALSE, eventName.c_str())}; Win(ready.h != nullptr, "Cannot create startup event");
     std::wstring command = Quote(exe.wstring()) + L" --update-ready-event " + Quote(eventName) + L" --data-dir " + Quote(o.data.wstring());
@@ -218,6 +218,7 @@ DWORD Launch(const Options& o, const std::string& version) {
         }
     }
 }
+DWORD Launch(const Options& o, const std::string& version) { return LaunchExe(o, VersionDir(o, version) / L"BatHoangManager.exe"); }
 std::string Feed(const Options& o) {
     if (!o.feed.empty()) {
         Require(!o.feed.ends_with('/'), "Invalid update feed.");
@@ -292,6 +293,116 @@ Result Inspect(const Options& o, const std::string& currentVersion) {
     Result r; r.version = latest.version;
     r.outcome = order > 0 ? "available" : order == 0 ? "up-to-date" : "ahead";
     return r; // Read-only: never install, launch, stop sessions or change current.txt.
+}
+Bytes EmbeddedKey() {
+    auto module=GetModuleHandleW(nullptr);auto resource=FindResourceW(module,MAKEINTRESOURCEW(201),RT_RCDATA);
+    auto loaded=resource?LoadResource(module,resource):nullptr;
+    auto key=loaded?static_cast<const unsigned char*>(LockResource(loaded)):nullptr;
+    Require(key!=nullptr,"Update public key is missing.");return Bytes(key,key+SizeofResource(module,resource));
+}
+fs::path DefaultCache() {
+    PWSTR local{};Require(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&local)),"Cannot find LocalAppData.");
+    fs::path result=fs::path(local)/L"BatHoangManagerUpdates";CoTaskMemFree(local);return result;
+}
+Result Stage(const Options& o,const std::string& currentVersion) {
+    Version(currentVersion);Require(o.cache.is_absolute(),"Update cache must be absolute.");
+    Status(o,L"Đang kiểm tra bản cập nhật…");
+    auto feed=Feed(o);auto raw=Fetch(o,feed+"/release.manifest",8192);auto sig=Fetch(o,feed+"/release.sig",1024);
+    Verify(raw,sig,o.publicKey);auto latest=Parse(raw);Crack(latest.url,o.allowLoopback);
+    auto order=Compare(latest.version,currentVersion);Result r;r.version=latest.version;
+    if(order<=0){r.outcome=order==0?"up-to-date":"ahead";return r;}
+    Cancel(o);fs::create_directories(o.cache);
+    Handle lock{CreateFileW((o.cache/L"updater.lock").c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr)};
+    Win(lock.h!=INVALID_HANDLE_VALUE,"Another updater is already running");
+    std::string blocked;
+    try{auto bytes=Read(o.cache/L"blocked.txt",64);blocked.assign(bytes.begin(),bytes.end());}catch(const std::exception&){}
+    Require(blocked!=latest.version,"This release previously failed startup. Wait for a newer release.");
+    Install(o,raw,sig);Cancel(o);r.outcome="staged";return r;
+}
+Result StageLocal(const Options& o,const fs::path& package) {
+    Require(o.cache.is_absolute(),"Update cache must be absolute.");fs::create_directories(o.cache);
+    Handle lock{CreateFileW((o.cache/L"updater.lock").c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr)};
+    Win(lock.h!=INVALID_HANDLE_VALUE,"Another updater is already running");
+    auto raw=Read(package/L"release.manifest",8192);auto sig=Read(package/L"release.sig",1024);
+    Install(o,raw,sig,package/L"BatHoangManager.exe");Result r;r.version=Parse(raw).version;r.outcome="staged";return r;
+}
+namespace {
+fs::path Self() {
+    std::wstring s(32768,L'\0');auto n=GetModuleFileNameW(nullptr,s.data(),static_cast<DWORD>(s.size()));
+    Win(n>0&&n<s.size(),"Cannot locate Manager executable");s.resize(n);return fs::path(s);
+}
+DWORD Pid(const std::wstring& s) {
+    Require(!s.empty()&&s.size()<=10&&std::all_of(s.begin(),s.end(),[](wchar_t c){return c>=L'0'&&c<=L'9';}),"Invalid process ID.");
+    auto n=std::stoull(s);Require(n>0&&n<=MAXDWORD,"Invalid process ID.");return static_cast<DWORD>(n);
+}
+}
+void BeginRestart(const Options& o,const std::string& version,const std::vector<DWORD>& children) {
+    Require(o.cache.is_absolute()&&o.data.is_absolute(),"Restart paths must be absolute.");
+    auto target=Check(o,VersionDir(o,version));Require(target.version==version,"Staged version mismatch.");
+    auto suffix=std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64());
+    auto readyName=L"Local\\BhlRestartReady-"+suffix,goName=L"Local\\BhlRestartGo-"+suffix;
+    Handle ready{CreateEventW(nullptr,TRUE,FALSE,readyName.c_str())},go{CreateEventW(nullptr,TRUE,FALSE,goName.c_str())};
+    Win(ready.h&&go.h,"Cannot create restart handshake");auto exe=Self();
+    std::wstring cmd=Quote(exe.wstring())+L" --finish-update "+Quote(Wide(version))+L" --restart-cache "+Quote(o.cache.wstring())
+        +L" --restart-data "+Quote(o.data.wstring())+L" --restart-parent "+std::to_wstring(GetCurrentProcessId())
+        +L" --restart-ready "+Quote(readyName)+L" --restart-go "+Quote(goName);
+    for(auto pid:children)cmd+=L" --restart-child "+std::to_wstring(pid);
+    for(const auto& arg:o.arguments)cmd+=L" --restart-arg "+Quote(arg);
+    Require(cmd.size()<32767,"Too many open cards to restart automatically.");
+    STARTUPINFOW si{sizeof(si)};PROCESS_INFORMATION pi{};
+    Win(CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,exe.parent_path().c_str(),&si,&pi)!=FALSE,"Cannot start update helper");
+    Handle process{pi.hProcess},thread{pi.hThread};HANDLE waits[]{ready.h,process.h};
+    Require(WaitForMultipleObjects(2,waits,FALSE,5000)==WAIT_OBJECT_0,"Update helper was not ready. Manager was left open.");
+    Win(SetEvent(go.h)!=FALSE,"Cannot commit restart");
+}
+int FinishRestart(int argc,wchar_t** argv) {
+    Options o;o.publicKey=EmbeddedKey();std::string version;DWORD parentId{};std::vector<DWORD> childIds;
+    std::wstring readyName,goName;
+    for(int i=1;i<argc;++i){
+        std::wstring flag=argv[i];Require(i+1<argc,"Incomplete restart command.");std::wstring value=argv[++i];
+        if(flag==L"--finish-update"){Require(std::all_of(value.begin(),value.end(),[](wchar_t c){return c<128;}),"Invalid version.");for(auto c:value)version+=static_cast<char>(c);}
+        else if(flag==L"--restart-cache")o.cache=value;
+        else if(flag==L"--restart-data")o.data=value;
+        else if(flag==L"--restart-parent")parentId=Pid(value);
+        else if(flag==L"--restart-child")childIds.push_back(Pid(value));
+        else if(flag==L"--restart-ready")readyName=value;
+        else if(flag==L"--restart-go")goName=value;
+        else if(flag==L"--restart-arg")o.arguments.push_back(value);
+        else throw std::runtime_error("Unknown restart option.");
+    }
+    Require(o.cache.is_absolute()&&o.data.is_absolute()&&parentId&&parentId!=GetCurrentProcessId()&&!readyName.empty()&&!goName.empty(),"Invalid restart configuration.");
+    auto exe=Self();auto originalHash=FileHash(exe);
+    Handle parent{OpenProcess(SYNCHRONIZE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,parentId)};
+    Win(parent.h!=nullptr,"Cannot track original Manager");
+    std::wstring parentImage(32768,L'\0');DWORD imageSize=static_cast<DWORD>(parentImage.size());
+    Win(QueryFullProcessImageNameW(parent.h,0,parentImage.data(),&imageSize)!=FALSE,"Cannot verify original Manager");parentImage.resize(imageSize);
+    Require(fs::equivalent(exe,fs::path(parentImage)),"Restart helper must match its parent executable.");
+    struct Children {std::vector<HANDLE> handles;~Children(){for(auto h:handles)CloseHandle(h);}} children;
+    for(auto pid:childIds){Require(pid!=GetCurrentProcessId()&&pid!=parentId,"Invalid child process.");auto h=OpenProcess(SYNCHRONIZE,FALSE,pid);if(h)children.handles.push_back(h);else Require(GetLastError()==ERROR_INVALID_PARAMETER,"Cannot track a game process.");}
+    Handle ready{OpenEventW(EVENT_MODIFY_STATE,FALSE,readyName.c_str())},go{OpenEventW(SYNCHRONIZE,FALSE,goName.c_str())};
+    Win(ready.h&&go.h,"Cannot open restart handshake");
+    Check(o,VersionDir(o,version));Win(SetEvent(ready.h)!=FALSE,"Cannot acknowledge restart");
+    HANDLE waits[]{go.h,parent.h};
+    if(WaitForMultipleObjects(2,waits,FALSE,10000)!=WAIT_OBJECT_0)return 2;
+    auto until=GetTickCount64()+30000;
+    auto wait=[&](HANDLE process){auto now=GetTickCount64();return WaitForSingleObject(process,now>=until?0:static_cast<DWORD>(until-now))==WAIT_OBJECT_0;};
+    Require(wait(parent.h),"Manager did not close. Update was not applied.");
+    for(auto h:children.handles)Require(wait(h),"A game process did not close. Close it before reopening Manager.");
+    Handle lock{CreateFileW((o.cache/L"updater.lock").c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr)};
+    Win(lock.h!=INVALID_HANDLE_VALUE,"Another updater is already running");
+    Require(!Running(o),"Another Manager has opened this data directory. Update was deferred.");
+    Result r;r.version=version;r.outcome="updated";
+    try{Check(o,VersionDir(o,version));r.pid=Launch(o,version);}
+    catch(const StartupUncertain&){throw;}
+    catch(const std::exception&){
+        Require(!Running(o),"Another Manager is running. Rollback was deferred.");
+        Require(FileHash(exe)==originalHash,"Original Manager changed; cannot restore it.");
+        AtomicText(o.cache/L"blocked.txt",version);r.outcome="rollback";r.pid=LaunchExe(o,exe);
+    }
+    if(r.outcome=="updated")AtomicText(o.cache/L"current.txt",version);
+    std::ofstream report(o.cache/L"restart-result.json",std::ios::trunc);
+    report<<"{\"version\":\""<<r.version<<"\",\"outcome\":\""<<r.outcome<<"\",\"pid\":"<<r.pid<<",\"waitedForGames\":"<<children.handles.size()<<"}\n";
+    return 0;
 }
 Result Run(const Options& o) {
     Require(o.source.is_absolute() && o.cache.is_absolute() && o.data.is_absolute(), "Updater paths must be absolute.");

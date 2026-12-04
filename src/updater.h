@@ -37,5 +37,11 @@ int Compare(const std::string& a, const std::string& b);
 std::wstring Quote(const std::wstring& value);
 bool AllowedUrl(const std::string& url, bool loopback);
 Result Inspect(const Options& options, const std::string& currentVersion);
+Result Stage(const Options& options, const std::string& currentVersion);
+Result StageLocal(const Options& options, const fs::path& package);
+Bytes EmbeddedKey();
+fs::path DefaultCache();
+void BeginRestart(const Options& options, const std::string& version, const std::vector<DWORD>& children);
+int FinishRestart(int argc, wchar_t** argv);
 Result Run(const Options& options);
 }

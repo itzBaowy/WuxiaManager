@@ -50,6 +50,8 @@ struct App {
     std::future<update::Result> updateFuture;
     fs::path updateSmokeReport;
     bool updateDisabledObserved=false;
+    fs::path restartSmokeReport,restartPackage,restartCache;
+    bool restartResumed=false,restartSmokeTriggered=false;
     unsigned inventoryWatch=5611;
     fs::path inventorySmokeReport;bool inventoryFixture=false;unsigned inventorySmokeStage=0;ULONGLONG inventorySmokeStarted=0;bool inventorySmokePending=false;
     HWND inventoryButton{};bool inventoryVisible=false;EventRegistrationToken inventoryMessage{};
@@ -244,7 +246,7 @@ struct App {
         if(!graphicsSmokeReport.empty()) {
             std::ofstream report(graphicsSmokeReport,std::ios::binary);
             auto escaped=bhl::JsString(message);std::string ascii;for(wchar_t c:escaped)ascii+=static_cast<char>(c);
-            report << "{\"version\":\"1.11.1\",\"passed\":" << (pass?"true":"false")
+            report << "{\"version\":\"1.11.2\",\"passed\":" << (pass?"true":"false")
                 << ",\"graphicsDefaultsApplied\":" << (graphicsApplied?"true":"false")
                 << ",\"browserMuted\":" << (BrowserMuted()?"true":"false") << ",\"message\":" << ascii << "}\n";
             report.close();PostMessageW(window,WM_CLOSE,0,0);return;
@@ -374,7 +376,7 @@ struct App {
             + L" --game-card " + bhl::QuoteArgument(account.name)
             + L" --host-window " + std::to_wstring(reinterpret_cast<UINT_PTR>(g.panel))
             + L" --host-process " + std::to_wstring(GetCurrentProcessId());
-        if (!hostSmokeReport.empty() || !areaSmokeReport.empty() || !inventorySmokeReport.empty()) command += L" --host-fixture";
+        if (!hostSmokeReport.empty() || !areaSmokeReport.empty() || !inventorySmokeReport.empty() || !restartSmokeReport.empty()) command += L" --host-fixture";
         if (!areaSmokeReport.empty()) command += L" --area-fixture";
         if(!inventorySmokeReport.empty())command+=L" --inventory-fixture";
         command+=L" --eco-mode "+std::to_wstring(ecoMode);
@@ -447,6 +449,7 @@ struct App {
         if(areaBatchActive)UpdateAreaBatch();
         if (!hostSmokeReport.empty()) PollHostSmoke();
         if (!areaSmokeReport.empty()) PollAreaSmoke();
+        if (!restartSmokeReport.empty()) PollRestartSmoke();
     }
     void LayoutGames(int width,int height) {
         std::vector<size_t> shown;
@@ -487,7 +490,7 @@ struct App {
     }
     void WriteHostSmoke(bool passed) {
         std::ofstream report(hostSmokeReport,std::ios::binary);
-        report << "{\"version\":\"1.11.1\",\"passed\":" << (passed?"true":"false")
+        report << "{\"version\":\"1.11.2\",\"passed\":" << (passed?"true":"false")
             << ",\"allWebViewsMuted\":" << (passed?"true":"false")
             << ",\"embeddedGames\":2,\"distinctProcesses\":" << (gameProcesses.size()==2&&gameProcesses[0].processId!=gameProcesses[1].processId?"true":"false")
             << ",\"browserContextsRan\":" << (hostSmokeStage>0?"true":"false")
@@ -960,6 +963,7 @@ struct App {
                         if(!graphicsSmokeReport.empty()){Resize();web->Navigate(bhl::LoginUrl);}
                         else if(fixtureOnly){Resize();if(inventoryFixture)StartInventoryFixture();else StartFixturePage();}
                         else if(!inventorySmokeReport.empty()){Resize();StartInventorySmoke();}
+                        else if(!restartSmokeReport.empty()&&!restartResumed){Resize();StartRestartSmoke();}
                         else if(!hostSmokeReport.empty() || !areaSmokeReport.empty()){Resize();StartHostSmoke();}
                         else if (Smoke()) {
                             web->AddWebResourceRequestedFilter(L"https://bathoangluc.online/api/account/register*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
@@ -995,7 +999,7 @@ struct App {
                                 Resize(); StartGame();
                             }
                         } else {
-                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.1</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
+                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.2</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
                             EnableWindow(open, TRUE);
                             Status(readOnly ? L"Kho đang ở chế độ chỉ đọc. Có thể nhập thông tin để điền form." : L"Sẵn sàng. Lưu card chỉ lưu trên máy; mở đăng ký sẽ điền form trên website."); Resize();
                         }
@@ -1088,7 +1092,8 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         case WM_MEASUREITEM: reinterpret_cast<MEASUREITEMSTRUCT*>(l)->itemHeight = app->D(58); return TRUE;
         case WM_CTLCOLORSTATIC: SetBkMode(reinterpret_cast<HDC>(w),TRANSPARENT); SetTextColor(reinterpret_cast<HDC>(w),RGB(32,48,69)); return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
         case WM_TIMER:
-            if (w == 11) app->PollUpdateCheck();
+            if(w==12&&!app->restartSmokeReport.empty()){std::ofstream(app->restartSmokeReport)<<"{\"passed\":false,\"error\":\"Restart fixture timed out\"}";PostMessageW(window,WM_CLOSE,0,0);}
+            else if (w == 11) app->PollUpdateCheck();
             else if (w == 1 && app->busy) app->Complete(app->openingGame ? L"Hết thời gian chờ. Chưa xác nhận vào game; hãy kiểm tra màn hình và thông tin tài khoản." : L"Trang phản hồi quá lâu. Chưa xác nhận điền form; hãy kiểm tra rồi thử lại.");
             else if (w == 2) app->PollLogin();
             else if(w==9)app->UpdateInventoryView();
@@ -1103,7 +1108,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         case InventoryCapabilityMessage:for(auto& g:app->gameProcesses)if(g.panel==reinterpret_cast<HWND>(w))g.inventoryCapable=l==1;return 0;
         case InventoryFixtureDeltaMessage:if(app->inventoryFixture&&app->web)app->web->ExecuteScript(L"fixtureInventoryDelta()",nullptr);return 0;
         case GameReadyMessage:if(!app->gameOnly)app->GameNotice(reinterpret_cast<HWND>(w),l!=0);return 0;
-        case FixtureTickMessage:if(!app->gameOnly&&(!app->hostSmokeReport.empty()||!app->areaSmokeReport.empty()))app->GameNotice(reinterpret_cast<HWND>(w),false,static_cast<unsigned>(l));return 0;
+        case FixtureTickMessage:if(!app->gameOnly&&(!app->hostSmokeReport.empty()||!app->areaSmokeReport.empty()||!app->restartSmokeReport.empty()))app->GameNotice(reinterpret_cast<HWND>(w),false,static_cast<unsigned>(l));return 0;
         case AreaRequestMessage:if(app->gameOnly)app->BeginArea(static_cast<unsigned>(w),static_cast<unsigned>(l));return 0;
         case AreaCancelMessage:if(app->areaActive&&app->areaToken==w)app->FinishArea(bhl::AreaResult::Cancelled);return 0;
         case AreaReplyMessage:if(!app->gameOnly)app->AreaReply(reinterpret_cast<HWND>(w),static_cast<unsigned>(static_cast<UINT_PTR>(l)>>16),static_cast<bhl::AreaResult>(static_cast<unsigned>(l)&65535));return 0;
@@ -1126,6 +1131,12 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    {int n{};auto args=CommandLineToArgvW(GetCommandLineW(),&n);
+        if(args&&n>1&&wcscmp(args[1],L"--finish-update")==0){
+            try{auto result=update::FinishRestart(n,args);LocalFree(args);return result;}
+            catch(const std::exception& e){LocalFree(args);MessageBoxW(nullptr,bhl::ErrorText(e).c_str(),L"Bát Hoang Manager — Khởi động lại",MB_OK|MB_ICONERROR);return 1;}
+        }if(args)LocalFree(args);
+    }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
     int exitCode = 0;
     {
@@ -1138,7 +1149,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             bool explicitData=false;
             std::wstring updateReadyEvent;
             for (int i = 1; i < count; ++i) {
-                if (wcscmp(args[i], L"--update-smoke") == 0 && i + 1 < count) app.updateSmokeReport = fs::absolute(args[++i]);
+                if (wcscmp(args[i], L"--restart-smoke") == 0 && i + 1 < count) app.restartSmokeReport=fs::absolute(args[++i]);
+                else if(wcscmp(args[i],L"--restart-resumed-smoke")==0&&i+1<count){app.restartSmokeReport=fs::absolute(args[++i]);app.restartResumed=true;}
+                else if(wcscmp(args[i],L"--restart-package")==0&&i+1<count)app.restartPackage=fs::absolute(args[++i]);
+                else if(wcscmp(args[i],L"--restart-test-cache")==0&&i+1<count)app.restartCache=fs::absolute(args[++i]);
+                else if (wcscmp(args[i], L"--update-smoke") == 0 && i + 1 < count) app.updateSmokeReport = fs::absolute(args[++i]);
                 else if (wcscmp(args[i], L"--update-ready-event") == 0 && i + 1 < count) updateReadyEvent = args[++i];
                 else if (wcscmp(args[i], L"--data-dir") == 0 && i + 1 < count){app.folder = fs::absolute(args[++i]);explicitData=true;}
                 else if (wcscmp(args[i], L"--smoke-test") == 0 && i + 1 < count) app.smokeReport = fs::absolute(args[++i]);
@@ -1164,6 +1179,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
                 else { LocalFree(args); throw std::runtime_error("Unknown option. Use --data-dir, --game-card, --login-report, --smoke-test or --keep-open."); }
             }
             LocalFree(args);
+            if(!app.restartSmokeReport.empty()){
+                if(!explicitData||app.gameOnly||app.Smoke()||!app.hostSmokeReport.empty()||!app.areaSmokeReport.empty()||!app.inventorySmokeReport.empty()||!app.graphicsSmokeReport.empty()||!app.updateSmokeReport.empty()||app.restartCache.empty())throw std::runtime_error("Restart smoke requires isolated data/cache and no other tests.");
+                if(!app.restartResumed){if(fs::exists(app.folder)||!app.startupCards.empty()||app.restartPackage.empty())throw std::runtime_error("Restart smoke requires a new data directory and signed local package.");}
+                else {std::ifstream marker(app.folder/L"restart-smoke.marker");std::string text;std::getline(marker,text);if(text!="BHL-RESTART-SMOKE-1")throw std::runtime_error("Missing local restart fixture marker.");}
+                fs::create_directories(app.restartSmokeReport.parent_path());
+            }else if(!app.restartCache.empty()||!app.restartPackage.empty()||app.restartResumed)throw std::runtime_error("Restart fixture options require --restart-smoke.");
             if(!app.updateSmokeReport.empty()) {
                 if(!explicitData||app.gameOnly||!app.startupCards.empty()||app.Smoke()||!app.hostSmokeReport.empty()||!app.areaSmokeReport.empty()||!app.graphicsSmokeReport.empty()||!app.inventorySmokeReport.empty())
                     throw std::runtime_error("Update smoke requires isolated --data-dir and no game/account tests.");
@@ -1216,18 +1237,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = className.c_str();
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION); wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
             RegisterClassExW(&wc);
-            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.1";
+            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.2";
             RECT hostBounds{};if(app.hostWindow)GetClientRect(app.hostWindow,&hostBounds);
             DWORD style=app.hostWindow ? WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(0,wc.lpszClassName,windowTitle.c_str(),style,
                 app.hostWindow?0:CW_USEDEFAULT,app.hostWindow?0:CW_USEDEFAULT,app.hostWindow?std::max(1L,hostBounds.right):(app.gameOnly?800:1280),app.hostWindow?std::max(1L,hostBounds.bottom):(app.gameOnly?600:900),app.hostWindow,nullptr,instance,&app);
             if (!window) { CloseHandle(lock); throw std::runtime_error("Cannot create Manager window."); }
-            ShowWindow(window,app.hostWindow ? SW_SHOWNA : app.Smoke() || !app.loginReport.empty() || !app.hostSmokeReport.empty() || !app.graphicsSmokeReport.empty() || !app.areaSmokeReport.empty() || !app.inventorySmokeReport.empty() || !app.updateSmokeReport.empty() ? SW_SHOWNOACTIVATE : show); UpdateWindow(window);
+            ShowWindow(window,app.hostWindow ? SW_SHOWNA : app.Smoke() || !app.loginReport.empty() || !app.hostSmokeReport.empty() || !app.graphicsSmokeReport.empty() || !app.areaSmokeReport.empty() || !app.inventorySmokeReport.empty() || !app.updateSmokeReport.empty() || !app.restartSmokeReport.empty() ? SW_SHOWNOACTIVATE : show); UpdateWindow(window);
             if (!updateReadyEvent.empty() && !app.gameOnly) {
                 HANDLE ready = OpenEventW(EVENT_MODIFY_STATE, FALSE, updateReadyEvent.c_str());
                 if (ready) { SetEvent(ready); CloseHandle(ready); }
             }
             if(app.hostWindow)SetTimer(window,5,1000,nullptr);
+            if(!app.restartSmokeReport.empty())SetTimer(window,12,45000,nullptr);
             MSG msg{};
             while (GetMessageW(&msg,nullptr,0,0) > 0) {
                 if (app.gameOnly || !IsDialogMessageW(window,&msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); }

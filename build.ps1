@@ -51,7 +51,7 @@ cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN "$projectRoot\tests\area_test.cpp" area.obj ocr.obj /Fe:"$binaryDir\AreaTests.exe" /link windowsapp.lib normaliz.lib
 if errorlevel 1 exit /b 1
-cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN "$projectRoot\tests\updater_test.cpp" updater.obj /Fe:"$binaryDir\UpdaterTests.exe" /link winhttp.lib bcrypt.lib user32.lib shell32.lib
+cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN "$projectRoot\tests\updater_test.cpp" updater.obj launcher.res /Fe:"$binaryDir\UpdaterTests.exe" /link /MANIFEST:NO winhttp.lib bcrypt.lib user32.lib shell32.lib ole32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN "$projectRoot\tests\updater_fixture.cpp" /Fe:"$binaryDir\UpdaterFixture.exe" /link shell32.lib
 if errorlevel 1 exit /b 1

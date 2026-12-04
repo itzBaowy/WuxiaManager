@@ -17,6 +17,14 @@ std::string Valid(const std::string& v = "1.11.0") { return "BHL-UPDATES-1\nvers
 update::Manifest Parse(const std::string& s) { return update::Parse(update::Bytes(s.begin(), s.end())); }
 }
 int wmain(int argc, wchar_t** argv) {
+    if(argc>1&&std::wstring(argv[1])==L"--finish-update"){try{return update::FinishRestart(argc,argv);}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+    if(argc>=7&&std::wstring(argv[1])==L"stage"){
+        update::Options o;o.source=argv[2];o.cache=argv[3];o.publicKey=update::Read(argv[5],1024);o.allowLoopback=true;
+        std::wstring v=argv[4];std::string version;for(auto c:v)version+=static_cast<char>(c);
+        std::atomic_bool cancel=argc>7&&std::wstring(argv[7])==L"--cancel";o.cancel=&cancel;
+        try{auto r=update::Stage(o,version);std::ofstream(argv[6])<<"{\"version\":"<<Json(r.version)<<",\"outcome\":"<<Json(r.outcome)<<'}';return 0;}
+        catch(const std::exception& e){std::ofstream(argv[6])<<"{\"error\":"<<Json(e.what())<<'}';return 1;}
+    }
     if (argc >= 6 && std::wstring(argv[1]) == L"inspect") {
         update::Options o; o.source=argv[2];o.publicKey=update::Read(argv[4],1024);o.allowLoopback=true;
         std::wstring version(argv[3]);std::atomic_bool cancel=argc>6&&std::wstring(argv[6])==L"--cancel";o.cancel=&cancel;
