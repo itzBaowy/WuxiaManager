@@ -2,6 +2,8 @@
 #include "ocr.h"
 #include "area.h"
 #include "area_ocr_config.h"
+#include "app_version.h"
+#include "updater.h"
 #include <functional>
 #include <objbase.h>
 #include <objidl.h>
@@ -19,12 +21,13 @@
 #include <optional>
 #include <stdexcept>
 #include <cmath>
+#include <mutex>
 
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
 namespace fs = std::filesystem;
 
-enum : int { Name = 100, Email, Password, Confirm, SaveCard, NewCard, Cards, DeleteCard, OpenRegister, OpenGame, EditCard, HidePanel, AccountsView, GamesView, GridView, AreaInput, AreaApply, AreaCancel, EcoMode, InventoryView };
+enum : int { Name = 100, Email, Password, Confirm, SaveCard, NewCard, Cards, DeleteCard, OpenRegister, OpenGame, EditCard, HidePanel, AccountsView, GamesView, GridView, AreaInput, AreaApply, AreaCancel, EcoMode, InventoryView, CheckUpdates };
 constexpr UINT GameReadyMessage = WM_APP + 41;
 constexpr UINT FixtureTickMessage = WM_APP + 42;
 constexpr UINT GameFocusMessage = WM_APP + 43;
@@ -41,6 +44,12 @@ struct App {
     HWND title{}, subtitle{}, nameLabel{}, emailLabel{}, passLabel{}, confirmLabel{}, cardsLabel{}, webTitle{}, webHint{};
     HWND edit{}, dismiss{}, editorTitle{};
     HWND accountsTab{}, gamesTab{}, gridButton{}, areaLabel{}, areaInput{}, areaApply{}, areaCancel{};
+    HWND versionLabel{}, checkUpdates{};
+    struct UpdateWork { std::atomic_bool cancelled{}; std::mutex mutex; std::wstring progress; };
+    std::shared_ptr<UpdateWork> updateWork;
+    std::future<update::Result> updateFuture;
+    fs::path updateSmokeReport;
+    bool updateDisabledObserved=false;
     unsigned inventoryWatch=5611;
     fs::path inventorySmokeReport;bool inventoryFixture=false;unsigned inventorySmokeStage=0;ULONGLONG inventorySmokeStarted=0;bool inventorySmokePending=false;
     HWND inventoryButton{};bool inventoryVisible=false;EventRegistrationToken inventoryMessage{};
@@ -235,7 +244,7 @@ struct App {
         if(!graphicsSmokeReport.empty()) {
             std::ofstream report(graphicsSmokeReport,std::ios::binary);
             auto escaped=bhl::JsString(message);std::string ascii;for(wchar_t c:escaped)ascii+=static_cast<char>(c);
-            report << "{\"version\":\"1.11.0\",\"passed\":" << (pass?"true":"false")
+            report << "{\"version\":\"1.11.1\",\"passed\":" << (pass?"true":"false")
                 << ",\"graphicsDefaultsApplied\":" << (graphicsApplied?"true":"false")
                 << ",\"browserMuted\":" << (BrowserMuted()?"true":"false") << ",\"message\":" << ascii << "}\n";
             report.close();PostMessageW(window,WM_CLOSE,0,0);return;
@@ -478,7 +487,7 @@ struct App {
     }
     void WriteHostSmoke(bool passed) {
         std::ofstream report(hostSmokeReport,std::ios::binary);
-        report << "{\"version\":\"1.11.0\",\"passed\":" << (passed?"true":"false")
+        report << "{\"version\":\"1.11.1\",\"passed\":" << (passed?"true":"false")
             << ",\"allWebViewsMuted\":" << (passed?"true":"false")
             << ",\"embeddedGames\":2,\"distinctProcesses\":" << (gameProcesses.size()==2&&gameProcesses[0].processId!=gameProcesses[1].processId?"true":"false")
             << ",\"browserContextsRan\":" << (hostSmokeStage>0?"true":"false")
@@ -676,6 +685,7 @@ struct App {
     #include "eco_app.inc"
     #include "inventory_app.inc"
     #include "inventory_smoke.inc"
+    #include "manager_update.inc"
     void Resize() {
         if (!window) return;
         RECT r{}; GetClientRect(window, &r);
@@ -694,7 +704,8 @@ struct App {
         for(auto control:{cards,cardsLabel,game,edit,remove})show(control,!gamesVisible);
         show(gridButton,gamesVisible);
         for(auto control:{areaLabel,areaInput,areaApply,areaCancel})show(control,gamesVisible);
-        move(title,24,18,std::min(440,w-470),29); move(subtitle,24,50,std::max(280,w-440),20);
+        move(title,24,18,std::min(440,w-470),29); move(subtitle,24,50,std::max(280,w-470),20);
+        move(versionLabel,w-422,56,192,22);move(checkUpdates,w-216,54,192,24);
         move(fresh,w-216,22,192,34); move(dismiss,w-366,22,136,34);
         move(accountsTab,24,82,132,30);move(gamesTab,166,82,190,30);move(gridButton,370,82,120,30);
         move(areaLabel,503,87,32,22);move(areaInput,539,82,46,30);move(areaApply,595,82,174,30);move(areaCancel,779,82,58,30);
@@ -763,6 +774,8 @@ struct App {
         title = Control(L"STATIC", L"Bát Hoang Manager", 0);
         SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(heading), TRUE);
         subtitle = Control(L"STATIC", L"Chọn card để vào game · Cuộn ngang để xem thêm", 0);
+        versionLabel = Control(L"STATIC", (L"Phiên bản " + std::wstring(bhl::AppVersionText)).c_str(), 0);
+        checkUpdates = Control(L"BUTTON", L"Kiểm tra cập nhật", WS_TABSTOP, CheckUpdates);
         nameLabel = Control(L"STATIC", L"Tên tài khoản", 0);
         name = Control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, Name, WS_EX_CLIENTEDGE);
         emailLabel = Control(L"STATIC", L"Email (không bắt buộc)", 0);
@@ -820,6 +833,7 @@ struct App {
             catch (const std::exception& e) { openingGame = true; Complete(bhl::ErrorText(e)); return; }
             Resize();
         }
+        if (!updateSmokeReport.empty()) { PostMessageW(window,WM_COMMAND,CheckUpdates,reinterpret_cast<LPARAM>(checkUpdates)); return; }
         auto browserFolder = !graphicsSmokeReport.empty() ? bhl::GameDataFolder(folder,L"graphics_fixture") : gameOnly ? bhl::GameDataFolder(folder,startupLoginCard) : folder / L"WebProfile";
         auto browserOptions=Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
         if(softwareRenderer)browserOptions->put_AdditionalBrowserArguments(L"--use-angle=d3d11-warp --disable-gpu-compositing");
@@ -981,13 +995,15 @@ struct App {
                                 Resize(); StartGame();
                             }
                         } else {
-                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.0</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
+                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.1</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
                             EnableWindow(open, TRUE);
                             Status(readOnly ? L"Kho đang ở chế độ chỉ đọc. Có thể nhập thông tin để điền form." : L"Sẵn sàng. Lưu card chỉ lưu trên máy; mở đăng ký sẽ điền form trên website."); Resize();
                         }
 
     }
     void Close() {
+        if(updateWork)updateWork->cancelled=true;
+        KillTimer(window,11);
         if(areaActive)FinishArea(bhl::AreaResult::Cancelled);
         closing = true; ++generation; for(UINT_PTR timer:{1,2,3,4,5,6})KillTimer(window,timer);
         if(!gameOnly)for(auto& g:gameProcesses)if(g.child&&IsWindow(g.child))PostMessageW(g.child,WM_CLOSE,0,0);
@@ -997,6 +1013,8 @@ struct App {
         SetWindowTextW(password, L""); SetWindowTextW(confirm, L"");
     }
     ~App() {
+        if(updateWork)updateWork->cancelled=true;
+        if(updateFuture.valid())updateFuture.wait();
         for (auto& process : gameProcesses) if (process.handle) CloseHandle(process.handle);
         for (auto f : {font, bold, heading}) if (f) DeleteObject(f);
     }
@@ -1055,6 +1073,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
                 }return 0;
             }
             switch (LOWORD(w)) {
+            case CheckUpdates:app->CheckForUpdates();break;
             case InventoryView:app->ShowInventory();break;
             case SaveCard: app->Save(); break; case NewCard: app->New(); break; case DeleteCard: app->Delete(); break;
             case OpenRegister: app->Open(); break; case OpenGame: app->StartGame(); break;
@@ -1069,7 +1088,8 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         case WM_MEASUREITEM: reinterpret_cast<MEASUREITEMSTRUCT*>(l)->itemHeight = app->D(58); return TRUE;
         case WM_CTLCOLORSTATIC: SetBkMode(reinterpret_cast<HDC>(w),TRANSPARENT); SetTextColor(reinterpret_cast<HDC>(w),RGB(32,48,69)); return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
         case WM_TIMER:
-            if (w == 1 && app->busy) app->Complete(app->openingGame ? L"Hết thời gian chờ. Chưa xác nhận vào game; hãy kiểm tra màn hình và thông tin tài khoản." : L"Trang phản hồi quá lâu. Chưa xác nhận điền form; hãy kiểm tra rồi thử lại.");
+            if (w == 11) app->PollUpdateCheck();
+            else if (w == 1 && app->busy) app->Complete(app->openingGame ? L"Hết thời gian chờ. Chưa xác nhận vào game; hãy kiểm tra màn hình và thông tin tài khoản." : L"Trang phản hồi quá lâu. Chưa xác nhận điền form; hãy kiểm tra rồi thử lại.");
             else if (w == 2) app->PollLogin();
             else if(w==9)app->UpdateInventoryView();
             else if(w==10)app->PollInventorySmoke();
@@ -1118,7 +1138,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             bool explicitData=false;
             std::wstring updateReadyEvent;
             for (int i = 1; i < count; ++i) {
-                if (wcscmp(args[i], L"--update-ready-event") == 0 && i + 1 < count) updateReadyEvent = args[++i];
+                if (wcscmp(args[i], L"--update-smoke") == 0 && i + 1 < count) app.updateSmokeReport = fs::absolute(args[++i]);
+                else if (wcscmp(args[i], L"--update-ready-event") == 0 && i + 1 < count) updateReadyEvent = args[++i];
                 else if (wcscmp(args[i], L"--data-dir") == 0 && i + 1 < count){app.folder = fs::absolute(args[++i]);explicitData=true;}
                 else if (wcscmp(args[i], L"--smoke-test") == 0 && i + 1 < count) app.smokeReport = fs::absolute(args[++i]);
                 else if (wcscmp(args[i], L"--keep-open") == 0) app.keepSmokeOpen = true;
@@ -1143,6 +1164,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
                 else { LocalFree(args); throw std::runtime_error("Unknown option. Use --data-dir, --game-card, --login-report, --smoke-test or --keep-open."); }
             }
             LocalFree(args);
+            if(!app.updateSmokeReport.empty()) {
+                if(!explicitData||app.gameOnly||!app.startupCards.empty()||app.Smoke()||!app.hostSmokeReport.empty()||!app.areaSmokeReport.empty()||!app.graphicsSmokeReport.empty()||!app.inventorySmokeReport.empty())
+                    throw std::runtime_error("Update smoke requires isolated --data-dir and no game/account tests.");
+                if(fs::exists(app.folder))throw std::runtime_error("Update smoke requires a new data directory.");
+                fs::create_directories(app.updateSmokeReport.parent_path());
+            }
             if((app.requestPanel||!app.areaReport.empty())&&!app.gameOnly)throw std::runtime_error("Request panel/report requires --game-card.");
             if(!app.areaReport.empty())fs::create_directories(app.areaReport.parent_path());
             if(!app.areaSmokeReport.empty()&&(!explicitData||app.gameOnly||!app.startupCards.empty()||app.Smoke()||!app.hostSmokeReport.empty()||!app.graphicsSmokeReport.empty()))throw std::runtime_error("Area smoke requires separate data directory and no real account tests.");
@@ -1189,13 +1216,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = className.c_str();
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION); wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
             RegisterClassExW(&wc);
-            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.0";
+            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.1";
             RECT hostBounds{};if(app.hostWindow)GetClientRect(app.hostWindow,&hostBounds);
             DWORD style=app.hostWindow ? WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(0,wc.lpszClassName,windowTitle.c_str(),style,
                 app.hostWindow?0:CW_USEDEFAULT,app.hostWindow?0:CW_USEDEFAULT,app.hostWindow?std::max(1L,hostBounds.right):(app.gameOnly?800:1280),app.hostWindow?std::max(1L,hostBounds.bottom):(app.gameOnly?600:900),app.hostWindow,nullptr,instance,&app);
             if (!window) { CloseHandle(lock); throw std::runtime_error("Cannot create Manager window."); }
-            ShowWindow(window,app.hostWindow ? SW_SHOWNA : app.Smoke() || !app.loginReport.empty() || !app.hostSmokeReport.empty() || !app.graphicsSmokeReport.empty() || !app.areaSmokeReport.empty() || !app.inventorySmokeReport.empty() ? SW_SHOWNOACTIVATE : show); UpdateWindow(window);
+            ShowWindow(window,app.hostWindow ? SW_SHOWNA : app.Smoke() || !app.loginReport.empty() || !app.hostSmokeReport.empty() || !app.graphicsSmokeReport.empty() || !app.areaSmokeReport.empty() || !app.inventorySmokeReport.empty() || !app.updateSmokeReport.empty() ? SW_SHOWNOACTIVATE : show); UpdateWindow(window);
             if (!updateReadyEvent.empty() && !app.gameOnly) {
                 HANDLE ready = OpenEventW(EVENT_MODIFY_STATE, FALSE, updateReadyEvent.c_str());
                 if (ready) { SetEvent(ready); CloseHandle(ready); }

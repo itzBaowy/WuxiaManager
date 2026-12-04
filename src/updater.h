@@ -15,6 +15,7 @@ struct Manifest {
 };
 struct Options {
     fs::path source, cache, data;
+    std::string feed; // Optional explicit feed for an in-app check; launcher uses updater.ini.
     Bytes publicKey;
     std::vector<std::wstring> arguments;
     std::atomic_bool* cancel{};
@@ -35,5 +36,6 @@ Manifest Parse(const Bytes& bytes);
 int Compare(const std::string& a, const std::string& b);
 std::wstring Quote(const std::wstring& value);
 bool AllowedUrl(const std::string& url, bool loopback);
+Result Inspect(const Options& options, const std::string& currentVersion);
 Result Run(const Options& options);
 }

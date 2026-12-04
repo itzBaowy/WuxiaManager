@@ -45,7 +45,7 @@ rc /nologo /c65001 /I"$sourceDir" /fo launcher.res "$sourceDir\launcher.rc"
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN "$sourceDir\launcher.cpp" "$sourceDir\updater.cpp" launcher.res /Fe:"$projectRoot\BatHoangLauncher.exe" /link /SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT winhttp.lib bcrypt.lib user32.lib gdi32.lib shell32.lib ole32.lib comctl32.lib
 if errorlevel 1 exit /b 1
-cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I"$headerDir" "$sourceDir\main.cpp" "$sourceDir\core.cpp" "$sourceDir\ocr.cpp" "$sourceDir\area.cpp" app.res /Fe:"$binaryDir\BatHoangManager.exe" /link /SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT "$loader" user32.lib gdi32.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib comctl32.lib crypt32.lib advapi32.lib version.lib windowsapp.lib normaliz.lib
+cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I"$headerDir" "$sourceDir\main.cpp" "$sourceDir\core.cpp" "$sourceDir\ocr.cpp" "$sourceDir\area.cpp" updater.obj app.res /Fe:"$binaryDir\BatHoangManager.exe" /link /SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT "$loader" user32.lib gdi32.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib comctl32.lib crypt32.lib advapi32.lib version.lib windowsapp.lib normaliz.lib winhttp.lib bcrypt.lib
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++20 /EHsc /W4 /utf-8 /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN "$projectRoot\tests\core_test.cpp" core.obj ocr.obj /Fe:"$binaryDir\ManagerTests.exe" /link crypt32.lib windowsapp.lib normaliz.lib shell32.lib
 if errorlevel 1 exit /b 1

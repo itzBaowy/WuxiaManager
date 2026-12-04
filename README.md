@@ -2,6 +2,8 @@
 
 Ứng dụng Windows x64 quản lý các phiên game độc lập trong cùng cửa sổ. Bản 1.11 thêm launcher tự cập nhật qua GitHub Releases.
 
+Từ 1.11.1, góc trên bên phải hiển thị **Phiên bản** đang chạy và nút **Kiểm tra cập nhật**. Nút kiểm tra ngay trong app, có thông báo bản mới/đã mới nhất/lỗi kết nối. Phản hồi phải có chữ ký hợp lệ trước khi so sánh version. Kiểm tra không đóng game hoặc cài đè bản đang chạy; khi có bản mới, đóng Manager rồi mở lại qua launcher để cập nhật.
+
 ## Dùng trên máy/VPS
 
 1. Tải ZIP `BatHoangManager-Setup-<version>.zip` trong [Releases](https://github.com/itzBaowy/WuxiaManager/releases/latest).
@@ -28,7 +30,7 @@ Máy phát triển: Visual Studio 2022 Build Tools, C++ desktop x64, Windows SDK
 
 ```powershell
 # Trong thư mục project đã sửa mã nguồn, dùng phiên bản mới chưa từng phát hành:
-.\tools\Publish-Release.ps1 -Version 1.11.1
+.\tools\Publish-Release.ps1 -Version 1.11.2
 ```
 
 Lệnh đổi version, build, chạy kiểm tra native, ký bản cập nhật, tạo ZIP và tải lên một draft Release; chỉ công bố sau khi đủ bốn asset. Cần giữ nguyên khóa ký đã dùng cho launcher đầu tiên. Không tạo khóa mới mỗi lần build. Mã nguồn được commit/push riêng bằng Git; lệnh phát hành chỉ tải binary/assets, không tự commit các sửa đổi của bạn.

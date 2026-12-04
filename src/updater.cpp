@@ -219,6 +219,10 @@ DWORD Launch(const Options& o, const std::string& version) {
     }
 }
 std::string Feed(const Options& o) {
+    if (!o.feed.empty()) {
+        Require(!o.feed.ends_with('/'), "Invalid update feed.");
+        Crack(o.feed, o.allowLoopback); return o.feed;
+    }
     auto b = Read(o.source / L"updater.ini", 8192); std::string s(b.begin(), b.end());
     std::istringstream in(s); std::string line, feed;
     while (std::getline(in, line)) {
@@ -275,6 +279,20 @@ std::wstring Quote(const std::wstring& s) {
     r.append(backslashes * 2, L'\\'); return r + L'\"';
 }
 bool AllowedUrl(const std::string& url, bool loopback) { try { Crack(url, loopback); return true; } catch (...) { return false; } }
+Result Inspect(const Options& o, const std::string& currentVersion) {
+    Version(currentVersion);
+    Status(o, L"Đang kiểm tra bản cập nhật…");
+    auto feed = Feed(o);
+    auto raw = Fetch(o, feed + "/release.manifest", 8192);
+    auto signature = Fetch(o, feed + "/release.sig", 1024);
+    Cancel(o);
+    Verify(raw, signature, o.publicKey);
+    auto latest = Parse(raw); Crack(latest.url, o.allowLoopback);
+    int order = Compare(latest.version, currentVersion);
+    Result r; r.version = latest.version;
+    r.outcome = order > 0 ? "available" : order == 0 ? "up-to-date" : "ahead";
+    return r; // Read-only: never install, launch, stop sessions or change current.txt.
+}
 Result Run(const Options& o) {
     Require(o.source.is_absolute() && o.cache.is_absolute() && o.data.is_absolute(), "Updater paths must be absolute.");
     fs::create_directories(o.cache);

@@ -17,6 +17,15 @@ std::string Valid(const std::string& v = "1.11.0") { return "BHL-UPDATES-1\nvers
 update::Manifest Parse(const std::string& s) { return update::Parse(update::Bytes(s.begin(), s.end())); }
 }
 int wmain(int argc, wchar_t** argv) {
+    if (argc >= 6 && std::wstring(argv[1]) == L"inspect") {
+        update::Options o; o.source=argv[2];o.publicKey=update::Read(argv[4],1024);o.allowLoopback=true;
+        std::wstring version(argv[3]);std::atomic_bool cancel=argc>6&&std::wstring(argv[6])==L"--cancel";o.cancel=&cancel;
+        try {
+            std::string ascii;for(auto c:version)ascii+=static_cast<char>(c);
+            auto r=update::Inspect(o,ascii);
+            std::ofstream f(argv[5]);f<<"{\"version\":"<<Json(r.version)<<",\"outcome\":"<<Json(r.outcome)<<",\"pid\":"<<r.pid<<'}';return 0;
+        }catch(const std::exception& e){std::ofstream f(argv[5]);f<<"{\"error\":"<<Json(e.what())<<'}';return 1;}
+    }
     if (argc == 4 && std::wstring(argv[1]) == L"verify") {
         try {
             update::fs::path dir(argv[2]);

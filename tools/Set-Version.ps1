@@ -4,7 +4,7 @@ $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $versionPath = Join-Path $project 'VERSION'
 $old = [IO.File]::ReadAllText($versionPath).Trim()
 if ($old -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid current VERSION.' }
-$files = @(Get-ChildItem -LiteralPath (Join-Path $project 'src') -File | Where-Object { $_.Extension -in '.cpp','.inc','.manifest' })
+$files = @(Get-ChildItem -LiteralPath (Join-Path $project 'src') -File | Where-Object { $_.Extension -in '.cpp','.inc','.h','.manifest' })
 $files += Get-Item -LiteralPath (Join-Path $project 'package.json'),(Join-Path $project 'package-lock.json')
 foreach($file in $files) {
     $text = [IO.File]::ReadAllText($file.FullName)

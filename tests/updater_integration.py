@@ -33,9 +33,14 @@ def main():
     ps('New-UpdateKey.ps1', '-PrivateKeyPath', private, '-PublicKeyPath', public)
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            super().do_GET()
+
         def log_message(self, *_):
             pass
 
+    requests = []
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(server_root)))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -76,6 +81,35 @@ def main():
 
     try:
         serve(new)
+        def inspect(name, current='1.11.0', expected=None, ok=True, flags=()):
+            report=root/f'{len(evidence):02}-{name}.json'
+            before=len(requests)
+            p=subprocess.run([str(project/'bin/UpdaterTests.exe'),'inspect',str(source),current,str(public),str(report),*flags],capture_output=True,text=True,timeout=20)
+            result=json.loads(report.read_text())
+            assert (p.returncode==0)==ok,(name,result)
+            if expected:
+                assert result.get('outcome')==expected,(name,result)
+            assert not any(x.endswith('.exe') for x in requests[before:]),'Read-only check downloaded an executable'
+            assert not cache.exists() and not data.exists(),'Read-only check modified installation/data'
+            assert not (data/'fixture.txt').exists(),'Read-only check launched the Manager'
+            evidence.append(dict(name=name,passed=True,**result))
+            return result
+
+        assert inspect('in-app-new-version',expected='available')['version']=='1.11.1'
+        inspect('in-app-up-to-date',current='1.11.1',expected='up-to-date')
+        inspect('in-app-development-ahead',current='1.11.2',expected='ahead')
+        inspect('in-app-repeat-check',expected='available')
+        inspect('in-app-cancelled',ok=False,flags=('--cancel',))
+        (latest/'release.sig').write_bytes(bytes(384))
+        assert 'signature' in inspect('in-app-signature-rejected',ok=False)['error'].lower()
+        serve(new)
+        with (latest/'release.manifest').open('ab') as f:
+            f.write(b'evil=true\n')
+        assert 'signature' in inspect('in-app-manifest-rejected',ok=False)['error'].lower()
+        serve(new)
+        (source/'updater.ini').write_text('feed=http://127.0.0.1:1/latest\n')
+        inspect('in-app-offline-is-error',ok=False)
+        (source/'updater.ini').write_text(f'feed={base}/latest\n')
         r = run('first-online-update', 'updated', flags=('--software-rendering','--eco-mode','3','--open-card','synthetic card'))
         assert r['version'] == '1.11.1'
         cli = (data/'fixture.txt').read_text()
