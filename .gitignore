@@ -1,0 +1,16 @@
+bin/
+.build/
+node_modules/
+bundled/
+dist/
+releases/
+BatHoangLauncher.exe
+*.obj
+*.res
+*.pdb
+*-private*
+*.key
+*.pfx
+accounts.bin
+GameProfiles/
+WebProfile/

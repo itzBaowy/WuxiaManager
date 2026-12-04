@@ -1,0 +1,44 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>
+*{box-sizing:border-box}body{margin:22px;font:14px 'Segoe UI',sans-serif;background:#f6f8fc;color:#203045}h1{font-size:23px;margin:0 0 8px}h2{font-size:18px;margin:8px 0}p{color:#596980;line-height:1.5}input,select,button{font:inherit;padding:9px;border:1px solid #c5cede;border-radius:6px;background:white}button{cursor:pointer;color:#17468b}input{flex:1;min-width:120px}.filters,.watchControls{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0}.filters{position:sticky;top:0;background:#f6f8fc}.watch{padding:16px;background:#edf3ff;border:1px solid #c9d8f1;border-radius:8px;margin:16px 0}table{width:100%;border-collapse:collapse;background:white}th,td{text-align:left;padding:9px;border-bottom:1px solid #e5eaf2}th{font-size:12px;color:#596980}td:nth-last-child(-n+2){text-align:right}#states{font-size:12px;white-space:pre-line;color:#596980}#empty{padding:20px;background:white}.qty,#watchLiveTotal,#watchCachedTotal{font-variant-numeric:tabular-nums;font-weight:600}#watchMessage{font-size:12px;color:#9c4529}
+</style>
+<h1>Hành trang</h1><p>Dữ liệu nhận từ phiên game của từng card. Mở game và vào nhân vật để lấy dữ liệu; bảng tự cập nhật khi hành trang thay đổi.</p>
+<section class="watch"><h2 id="watchTitle">Mảnh Sơn Tiêu Hồn Cốt · #5611</h2>
+<div class="watchControls"><input id="watchItem" value="5611" placeholder="Tên hoặc ID item cần theo dõi" aria-label="Item cần theo dõi"><button id="track">Theo dõi</button><button id="read">Đọc từ game</button></div>
+<div>Đang đồng bộ: <span id="watchLiveTotal">—</span> · Dữ liệu đã lưu: <span id="watchCachedTotal">—</span></div><p id="watchMessage" role="status"></p>
+<table><thead><tr><th>Tài khoản</th><th>Số lượng</th><th>Trạng thái</th></tr></thead><tbody id="watchRows"></tbody></table>
+<p>Đọc từ game yêu cầu phiên đang mở trả số liệu đã nhận từ server. Thay đổi đồ được đồng bộ tự động; game đã đóng chỉ có số liệu đã lưu.</p></section>
+<div class="filters"><input id="filter" placeholder="Lọc tên item hoặc ID…" aria-label="Lọc tên item hoặc ID"><select id="account" aria-label="Tài khoản"><option value="">Mọi tài khoản</option></select></div>
+<p id="summary"></p><table><thead><tr><th>Tài khoản</th><th>Item</th><th>ID</th><th>Số lượng</th><th>Stack</th></tr></thead><tbody id="rows"></tbody></table><div id="empty">Đang đọc dữ liệu…</div><p id="states"></p>
+<script>
+let data=[],watched=5611;
+const $=id=>document.getElementById(id),norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();
+const labels={READY:'Đã đọc',WAITING:'Chưa nhận hành trang; cần vào nhân vật',DISCONNECTED:'Đã mất kết nối — dữ liệu cũ',UNSUPPORTED_BUILD:'Build chưa hỗ trợ',INVALID_DATA:'Dữ liệu thay đổi — cần đo lại',OFFLINE:'Game đã đóng — dữ liệu đã lưu',NO_DATA:'Chưa có dữ liệu'};
+function validItems(entry){return Array.isArray(entry.snapshot?.items)?entry.snapshot.items:[];}
+function watchName(){for(const entry of data)for(const item of validItems(entry))if(item?.id===watched&&typeof item.name==='string'&&item.name)return item.name;return watched===5611?'Mảnh Sơn Tiêu Hồn Cốt':'Item #'+watched;}
+function renderWatch(){
+ const rows=$('watchRows');rows.replaceChildren();let live=0,cached=0,liveCards=0,cachedCards=0;
+ $('watchTitle').textContent=watchName()+' · #'+watched;
+ for(const entry of data){const s=entry.snapshot||{},items=Array.isArray(s.items)?s.items:[],known=s.status==='READY'||Number(s.updatedAt)>0;let quantity=0;for(const item of items)if(item?.id===watched&&Number.isSafeInteger(item.count)&&item.count>0)quantity+=item.count;
+  const current=!!entry.running&&s.status==='READY',state=!entry.running&&s.status==='READY'?'OFFLINE':s.status||'NO_DATA';
+  if(known){if(current){live+=quantity;liveCards++;}else{cached+=quantity;cachedCards++;}}
+  const tr=document.createElement('tr');for(const text of [entry.account,known?quantity:'—',labels[state]||'Không đọc được dữ liệu']){const td=document.createElement('td');td.textContent=String(text);tr.append(td);}rows.append(tr);
+ }
+ $('watchLiveTotal').textContent=liveCards?live.toLocaleString('vi-VN'):'—';$('watchCachedTotal').textContent=cachedCards?cached.toLocaleString('vi-VN'):'—';
+}
+function render(){
+ const q=norm($('filter').value.trim()),account=$('account').value,rows=$('rows');rows.replaceChildren();let total=0,count=0;const states=[];
+ for(const entry of data){if(account&&entry.account!==account)continue;const s=entry.snapshot||{},items=Array.isArray(s.items)?s.items:[];let state=!entry.running&&s.status==='READY'?'OFFLINE':s.status||'NO_DATA';states.push(entry.account+': '+(labels[state]||'Không đọc được dữ liệu')+(s.updatedAt?' · '+new Date(s.updatedAt).toLocaleString('vi-VN'):'')+(s.namesPending?' · '+s.namesPending+' item đang chờ tên':''));
+  for(const item of items){if(!item||typeof item!=='object'||!Number.isSafeInteger(item.id)||!Number.isSafeInteger(item.count)||item.count<1)continue;const name=item.name||'Item #'+item.id;if(q&&!norm(name+' '+item.id).includes(q))continue;const tr=document.createElement('tr');for(const value of [entry.account,name,item.id,item.count,item.stacks]){const td=document.createElement('td');td.textContent=String(value);tr.append(td);}tr.children[3].className='qty';rows.append(tr);count++;total+=item.count;}
+ }
+ $('summary').textContent=count+' dòng item · Tổng số lượng: '+total.toLocaleString('vi-VN');$('empty').hidden=count>0;$('empty').textContent='Không có item khớp bộ lọc.';$('states').textContent=states.join('\n');renderWatch();
+}
+globalThis.bhlInventoryView=(next,id=watched)=>{if(Number.isInteger(id)&&id>0&&id<=2147483647&&id!==watched){watched=id;$('watchItem').value=String(id);}const previous=$('account').value;data=[];for(const entry of next){try{entry.snapshot=entry.raw?JSON.parse(entry.raw):null;const s=entry.snapshot;if(s?.status==='READY'&&(!Array.isArray(s.items)||s.items.some(i=>!i||!Number.isSafeInteger(i.id)||i.id<1||!Number.isSafeInteger(i.count)||i.count<1)))entry.snapshot={...s,status:'INVALID_DATA',updatedAt:0,items:Array.isArray(s.items)?s.items:[]};data.push(entry);}catch{data.push({...entry,snapshot:{status:'INVALID_DATA'}});}}const names=data.map(e=>e.account);if(JSON.stringify(names)!==JSON.stringify([...$('account').options].slice(1).map(e=>e.value))){$('account').replaceChildren(new Option('Mọi tài khoản',''),...names.map(n=>new Option(n,n)));$('account').value=previous;}render();};
+$('filter').addEventListener('input',render);$('account').addEventListener('change',render);
+function post(message){if(!globalThis.chrome?.webview?.postMessage){$('watchMessage').textContent='Cần mở bảng này trong Manager.';return false;}chrome.webview.postMessage(message);return true;}
+$('read').addEventListener('click',()=>{if(post('BHL_INVENTORY_READ'))$('watchMessage').textContent='Đã yêu cầu các phiên đang mở đọc lại. Số lượng tự cập nhật khi có dữ liệu.';});
+$('track').addEventListener('click',()=>{const text=$('watchItem').value.trim();let id=/^[0-9]+$/.test(text)?Number(text):null;if(id===null){const matches=new Set();if(norm('Mảnh Sơn Tiêu Hồn Cốt').includes(norm(text))&&text)matches.add(5611);for(const entry of data)for(const item of validItems(entry))if(item?.name&&norm(item.name).includes(norm(text))&&text)matches.add(item.id);if(matches.size===1)id=[...matches][0];}
+ if(!Number.isInteger(id)||id<1||id>2147483647){$('watchMessage').textContent='Nhập ID hoặc tên item khớp duy nhất trong dữ liệu đã đọc.';return;}
+ watched=id;renderWatch();if(post('BHL_INVENTORY_TRACK|'+id))$('watchMessage').textContent='Đã lưu item theo dõi; đang yêu cầu các phiên game đọc lại.';
+});
+</script></html>

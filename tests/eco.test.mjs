@@ -1,0 +1,94 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const source=await readFile(new URL('../src/builds.js',import.meta.url),'utf8')+'\n'+await readFile(new URL('../src/eco.js',import.meta.url),'utf8');
+function setup(){
+ const ctx=vm.createContext({});vm.runInContext(source,ctx);
+ let time=0,ready=true,calls=0,answer;const memory=[];
+ const original=function(){assert.equal(this,mod);++calls;return answer;},mod={preMainLoop:original};
+ const eco=ctx.createBhlEco({now:()=>time,ready:()=>ready,module:()=>mod,memory:v=>memory.push(v)});
+ return {eco,mod,original,memory,clock:v=>time=v,ready:v=>ready=v,answer:v=>answer=v,calls:()=>calls};
+}
+test('caps Unity work at 10/15 per second while preserving every original pre-frame callback',()=>{
+ for(const cap of [10,15]){const s=setup();s.eco.setMode(cap);let frames=0;
+  for(let n=0;n<60;n++){s.clock(n*1000/60);if(s.mod.preMainLoop()!==false)++frames;}
+  assert.equal(frames,cap);assert.equal(s.calls(),60);assert.equal(s.eco.stats().skipped,60-cap);
+ }
+});
+test('does not attach before world readiness; normal mode and original false return are preserved',()=>{
+ const s=setup();s.ready(false);s.eco.setMode(10);assert.equal(s.mod.preMainLoop,s.original);
+ s.ready(true);s.eco.sync();s.eco.setMode(0);
+ for(let n=0;n<10;n++)assert.notEqual(s.mod.preMainLoop(),false);
+ s.answer(false);assert.equal(s.mod.preMainLoop(),false);
+});
+test('interaction restores full updates and normal memory for five seconds, then resumes savings',()=>{
+ const s=setup();s.eco.setMode(10);assert.deepEqual(s.memory,[true]);
+ s.eco.interact();assert.deepEqual(s.memory,[true,false]);
+ for(let n=0;n<60;n++){s.clock(n*1000/60);assert.notEqual(s.mod.preMainLoop(),false);}
+ s.clock(5000);s.eco.sync();assert.deepEqual(s.memory,[true,false,true]);
+ s.eco.setMode(0);assert.equal(s.eco.stats().memoryLow,false);
+});
+test('disposal restores original hook; it leaves a later owner hook intact and rejects invalid modes',()=>{
+ const s=setup();s.eco.setMode(15);for(const value of [5,30,'10',NaN])assert.throws(()=>s.eco.setMode(value));
+ s.eco.dispose();assert.equal(s.mod.preMainLoop,s.original);
+ const other=setup();other.eco.setMode(10);const replacement=()=>{};other.mod.preMainLoop=replacement;
+ other.eco.dispose();assert.equal(other.mod.preMainLoop,replacement);
+});
+
+function drawing(){
+ let time=0,pre=0,post=0,draw=0,clear=0;
+ const ctx=vm.createContext({});vm.runInContext(source,ctx);
+ const gl={drawArrays(){assert.equal(this,gl);++draw;return 17;},drawElements(){++draw;},clear(){++clear;}};
+ const original=gl.drawArrays,mod={ctx:gl,devicePixelRatio:.75,preMainLoop(){++pre;},postMainLoop(){++post;}};
+ const eco=ctx.createBhlEco({now:()=>time,ready:()=>true,module:()=>mod,renderReady:()=>true});
+ const tick=t=>{time=t;eco.sync();if(mod.preMainLoop()!==false){gl.clear(1);gl.drawArrays(1,2,3);mod.postMainLoop();}};
+ return {eco,mod,gl,original,tick,clock:t=>time=t,counts:()=>({pre,post,draw,clear})};
+}
+test('VPS 1 FPS preserves every simulation/post callback while cutting only GL rendering',()=>{
+ const s=drawing();s.eco.setMode(1);
+ for(let n=0;n<180;n++)s.tick(n*1000/60);
+ assert.deepEqual(s.counts(),{pre:180,post:180,draw:3,clear:3});
+ assert.equal(s.eco.stats().skipped,0);assert.equal(s.mod.devicePixelRatio,.75);
+ assert.equal(s.eco.stats().renderFrames,3);
+});
+test('on-demand mode keeps simulation alive, restores rendering/resolution for input and detaches cleanly',()=>{
+ const s=drawing();s.eco.setMode(2);for(let n=0;n<60;n++)s.tick(n*1000/60);
+ assert.equal(s.counts().draw,1);assert.equal(s.counts().pre,60);
+ // GL operations outside Unity frames (e.g. asynchronous asset upload) remain intact.
+ assert.equal(s.gl.drawArrays(),17);assert.equal(s.counts().draw,2);
+ s.eco.interact();assert.equal(s.mod.devicePixelRatio,.75);
+ for(let n=60;n<120;n++)s.tick(n*1000/60);
+ assert.equal(s.counts().draw,62);
+ s.clock(7000);s.eco.sync();assert.equal(s.mod.devicePixelRatio,.75);
+ s.eco.setMode(0);assert.equal(s.gl.drawArrays,s.original);assert.equal(s.mod.devicePixelRatio,.75);
+});
+test('VPS Max explicitly caps updates at30, renders on demand, and preserves viewport density',()=>{
+ const s=drawing();s.eco.setMode(3);for(let n=0;n<180;n++)s.tick(n*1000/60);
+ assert.equal(s.counts().pre,180);assert.equal(s.counts().post,90);
+ assert.equal(s.counts().draw,1);assert.equal(s.eco.stats().executed,90);
+ assert.equal(s.eco.stats().updateCap,30);assert.equal(s.eco.stats().renderOnly,false);
+ assert.equal(s.mod.devicePixelRatio,.75);
+ s.eco.interact();for(let n=180;n<240;n++)s.tick(n*1000/60);
+ assert.equal(s.counts().post,120);assert.equal(s.counts().draw,31);
+});
+test('VPS render gate respects later ownership and unverified render capabilities',()=>{
+ const s=drawing();s.eco.setMode(1);const other=()=>21;s.gl.drawArrays=other;
+ s.eco.dispose();assert.equal(s.gl.drawArrays,other);assert.equal(s.mod.devicePixelRatio,.75);
+ const ctx=vm.createContext({});vm.runInContext(source,ctx);const mod={preMainLoop:()=>{}};
+ const original=mod.preMainLoop,eco=ctx.createBhlEco({now:()=>0,ready:()=>true,module:()=>mod,renderReady:()=>false});
+ eco.setMode(1);assert.equal(mod.preMainLoop,original);assert.equal(eco.stats().attached,false);
+});
+test('page integration requires the exact origin/build/world before attaching to Unity',()=>{
+ let clock=0;const handlers={};const mod={preMainLoop:()=>{}};const original=mod.preMainLoop;
+ const ctx=vm.createContext({location:{origin:'https://bathoangluc.online',pathname:'/play/'},
+ document:{scripts:[{textContent:'var build = "6498aff26632";'}]},performance:{now:()=>clock,getEntriesByName:()=>[]},
+ setInterval:()=>1,clearInterval:()=>{},__bhlEcoInitial:10});
+ ctx.window=ctx;ctx.efUnity={Module:mod};ctx.addEventListener=(n,f)=>handlers[n]=f;
+ vm.runInContext(source,ctx);assert.equal(mod.preMainLoop,original);
+ ctx.performance.getEntriesByName=()=>[{}];ctx.BhlEco.sync();assert.notEqual(mod.preMainLoop,original);
+ ctx.document.scripts[0].textContent='var build = "4efa55dc6779";';ctx.BhlEco.sync();assert.notEqual(mod.preMainLoop,original);
+ ctx.document.scripts[0].textContent='var build = "000000000000";';ctx.BhlEco.sync();assert.equal(mod.preMainLoop,original);
+ ctx.document.scripts[0].textContent='var build = "4efa55dc6779";';ctx.BhlEco.sync();assert.notEqual(mod.preMainLoop,original);
+ ctx.location.origin='https://example.com';ctx.BhlEco.sync();assert.equal(mod.preMainLoop,original);
+});
