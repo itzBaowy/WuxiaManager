@@ -26,3 +26,5 @@ Preset theo ảnh đang làm riêng, vẫn được lưu trong stash và không 
 ## Gói phát hành
 
 Chữ ký RSA3072 và hash payload được UpdaterTests xác minh. ZIP có đúng 9 tệp được phép, CRC đạt và payload/manifest/chữ ký trùng gói đã kiểm tra. SHA256 ZIP: `C35A420BA151AECE2473E6B4EBB23A13D544CFF9259C9429779A4C345E7A6042`.
+
+Sau phát hành: tải lại ZIP công khai qua HTTPS và đối chiếu SHA256 trùng gói đã kiểm tra; nguồn `releases/latest/download/release.manifest` trỏ đúng 1.11.4. Không khởi chạy updater hay game trên máy người dùng để kiểm tra lần này.
