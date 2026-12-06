@@ -12,7 +12,7 @@ void UpdateAreaBatch() {
         if(g.areaResult==bhl::AreaResult::Pending&&GetTickCount64()-areaBatchStarted>35000){
             g.areaResult=bhl::AreaResult::Timeout;
             if(g.child)PostMessageW(g.child,AreaCancelMessage,areaBatchToken,0);
-            if(g.label)SetWindowTextW(g.label,(g.name+L" — "+bhl::AreaResultText(g.areaResult)).c_str());
+            RefreshGameLabel(g);
         }
         if(g.areaResult!=bhl::AreaResult::Pending)++done;
         if(g.areaResult==bhl::AreaResult::SentUnconfirmed)++unconfirmed;
@@ -35,7 +35,7 @@ void BeginAreaBatch() {
         g.areaRequest=areaBatchToken;g.areaResult=bhl::AreaResult::Pending;
         if(!g.areaCapable)g.areaResult=bhl::AreaResult::Unsupported;
         else if(!g.child||!IsWindow(g.child)||!PostMessageW(g.child,AreaRequestMessage,areaBatchToken,target))g.areaResult=bhl::AreaResult::Closed;
-        if(g.label)SetWindowTextW(g.label,(g.name+L" — "+bhl::AreaResultText(g.areaResult)).c_str());
+        RefreshGameLabel(g);
     }
     SetTimer(window,3,250,nullptr);UpdateAreaBatch();
 }
@@ -44,14 +44,14 @@ void CancelAreaBatch() {
     for(auto& g:gameProcesses)if(g.areaRequest==areaBatchToken&&g.areaResult==bhl::AreaResult::Pending){
         if(g.child)PostMessageW(g.child,AreaCancelMessage,areaBatchToken,0);
         g.areaResult=bhl::AreaResult::Cancelled;
-        if(g.label)SetWindowTextW(g.label,(g.name+L" — Đã hủy").c_str());
+        RefreshGameLabel(g);
     }
     UpdateAreaBatch();
 }
 void AreaReply(HWND panel,unsigned token,bhl::AreaResult result) {
     if(!areaBatchActive||token!=areaBatchToken||result==bhl::AreaResult::Pending)return;
     for(auto& g:gameProcesses)if(g.panel==panel&&g.areaRequest==token&&g.areaResult==bhl::AreaResult::Pending){
-        g.areaResult=result;if(g.label)SetWindowTextW(g.label,(g.name+L" — "+bhl::AreaResultText(result)).c_str());
+        g.areaResult=result;RefreshGameLabel(g);
         UpdateAreaBatch();return;
     }
 }
@@ -73,7 +73,7 @@ void FinishArea(bhl::AreaResult result,const std::wstring& reason={}) {
     if(!areaReport.empty()){
         auto escaped=bhl::JsString(reason.empty()?bhl::AreaResultText(result):reason);std::string ascii;for(auto c:escaped)ascii+=static_cast<char>(c);
         std::string method;for(auto c:areaOcrMethod)method+=static_cast<char>(c);
-        std::ofstream out(areaReport,std::ios::binary);out<<"{\"version\":\"1.11.4\",\"targetArea\":"<<areaTarget
+        std::ofstream out(areaReport,std::ios::binary);out<<"{\"version\":\"1.11.5\",\"targetArea\":"<<areaTarget
             <<",\"directRequest\":true,\"requestSent\":"<<(areaSent?"true":"false")<<",\"confirmed\":"<<((result==bhl::AreaResult::Success||result==bhl::AreaResult::Already)?"true":"false")
             <<",\"result\":"<<static_cast<unsigned>(result)<<",\"hudArea\":"<<areaLastHud<<",\"stableReadbacks\":"<<areaReadback.stableTarget
             <<",\"sourceArea\":"<<areaReadback.sourceArea
@@ -210,7 +210,7 @@ const socket=new FixtureSocket();socket.send(new Uint8Array([15,0]));
 }
 void WriteAreaSmoke(bool passed) {
     std::ofstream out(areaSmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.4\",\"passed\":"<<(passed?"true":"false")
+    out<<"{\"version\":\"1.11.5\",\"passed\":"<<(passed?"true":"false")
         <<",\"localFixtureOnly\":true,\"directRequestAndHudReadback\":"<<(areaSmokeStage>=2?"true":"false")
         <<",\"alreadyAtTargetVerified\":"<<(areaSmokeStage>=3?"true":"false")
         <<",\"mixedResultsVerified\":"<<(areaSmokeStage>=4?"true":"false")

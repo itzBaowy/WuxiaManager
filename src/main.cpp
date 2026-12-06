@@ -31,6 +31,7 @@ enum : int { Name = 100, Email, Password, Confirm, SaveCard, NewCard, Cards, Del
 constexpr UINT GameReadyMessage = WM_APP + 41;
 constexpr UINT FixtureTickMessage = WM_APP + 42;
 constexpr UINT GameFocusMessage = WM_APP + 43;
+constexpr UINT EcoRateMessage=WM_APP+56;
 constexpr UINT GameVisibilityMessage = WM_APP + 44;
 constexpr UINT AreaRequestMessage=WM_APP+45, AreaCancelMessage=WM_APP+46, AreaReplyMessage=WM_APP+47, AreaCapabilityMessage=WM_APP+48;
 constexpr UINT FixtureBlockMessage=WM_APP+49, FixtureAreaMessage=WM_APP+50;
@@ -90,7 +91,7 @@ struct App {
     bool fixtureQueryPending = false;
     ULONGLONG hostSmokeStarted = 0;
     struct GameProcess {
-        std::wstring key; HANDLE handle{}; std::wstring name;
+        std::wstring key; HANDLE handle{}; std::wstring name, ecoRate;
         DWORD processId{}; HWND panel{}, label{}, closeButton{}, focusButton{}, child{};
         bool active = true, ready = false, stopping = false, areaCapable=false,ecoCapable=false,inventoryCapable=false; unsigned ticks = 0;
         unsigned areaRequest=0, fixtureArea=0, fixtureRequests=0;
@@ -246,7 +247,7 @@ struct App {
         if(!graphicsSmokeReport.empty()) {
             std::ofstream report(graphicsSmokeReport,std::ios::binary);
             auto escaped=bhl::JsString(message);std::string ascii;for(wchar_t c:escaped)ascii+=static_cast<char>(c);
-            report << "{\"version\":\"1.11.4\",\"passed\":" << (pass?"true":"false")
+            report << "{\"version\":\"1.11.5\",\"passed\":" << (pass?"true":"false")
                 << ",\"graphicsDefaultsApplied\":" << (graphicsApplied?"true":"false")
                 << ",\"browserMuted\":" << (BrowserMuted()?"true":"false") << ",\"message\":" << ascii << "}\n";
             report.close();PostMessageW(window,WM_CLOSE,0,0);return;
@@ -438,7 +439,8 @@ struct App {
                     wchar_t klass[256]{}; GetClassNameW(candidate,klass,256);
                     if (pid == s.pid && wcscmp(klass,s.key)==0) { s.result=candidate; return FALSE; } return TRUE;
                 },reinterpret_cast<LPARAM>(&search));
-                if (search.result) { g.child=search.result; changed=true; }
+                if (search.result) { g.child=search.result; changed=true;
+                    if(g.ecoCapable)PostMessageW(g.child,EcoModeMessage,ecoMode,0); }
             }
             if (g.stopping && g.child && IsWindow(g.child)) PostMessageW(g.child,WM_CLOSE,0,0);
             if (!g.child && GetTickCount64()-g.started > 30000 && !g.stopping) {
@@ -490,7 +492,7 @@ struct App {
     }
     void WriteHostSmoke(bool passed) {
         std::ofstream report(hostSmokeReport,std::ios::binary);
-        report << "{\"version\":\"1.11.4\",\"passed\":" << (passed?"true":"false")
+        report << "{\"version\":\"1.11.5\",\"passed\":" << (passed?"true":"false")
             << ",\"allWebViewsMuted\":" << (passed?"true":"false")
             << ",\"embeddedGames\":2,\"distinctProcesses\":" << (gameProcesses.size()==2&&gameProcesses[0].processId!=gameProcesses[1].processId?"true":"false")
             << ",\"browserContextsRan\":" << (hostSmokeStage>0?"true":"false")
@@ -857,6 +859,11 @@ struct App {
                             LPWSTR source{},raw{};args->get_Source(&source);args->TryGetWebMessageAsString(&raw);
                             std::wstring uri=source?source:L"",message=raw?raw:L"";CoTaskMemFree(source);CoTaskMemFree(raw);
                             if(!uri.starts_with(L"https://bathoangluc.online/play/")&&!(fixtureOnly&&uri==L"about:blank"))return S_OK;
+                            if(message.starts_with(L"BHL_FPS|")){
+                                unsigned mode{};int rate{};wchar_t tail{};
+                                if(swscanf_s(message.c_str(),L"BHL_FPS|%u|%d%c",&mode,&rate,&tail,1u)==2&&mode==ecoMode&&rate>=-2&&rate<=1000)
+                                    SendEcoRate(mode,rate);
+                            }
                             if(message==L"BHL_ECO|LOW")EcoMemory(true);else if(message==L"BHL_ECO|NORMAL")EcoMemory(false);
                             return S_OK;
                         }).Get(),&ecoMessage);
@@ -892,6 +899,7 @@ struct App {
                         }
                         web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
                             if(areaActive)FinishArea(bhl::AreaResult::NotWorld);
+                            if(gameOnly&&hostWindow)SendEcoRate(ecoMode,-1);
                             if (!busy || closing) return S_OK;
                             LPWSTR uri{}; args->get_Uri(&uri);
                             std::wstring address = uri ? uri : L""; CoTaskMemFree(uri);
@@ -907,6 +915,7 @@ struct App {
                             args->get_NavigationId(&navigation); return S_OK;
                         }).Get(), &navStart);
                         web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                            if(gameOnly)SetEcoMode(ecoMode);
                             if(!graphicsSmokeReport.empty()) {
                                 BOOL success{};args->get_IsSuccess(&success);
                                 if(!success){Complete(L"Không tải được trang chuẩn bị setting.");return S_OK;}
@@ -999,7 +1008,7 @@ struct App {
                                 Resize(); StartGame();
                             }
                         } else {
-                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.4</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
+                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.5</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
                             EnableWindow(open, TRUE);
                             Status(readOnly ? L"Kho đang ở chế độ chỉ đọc. Có thể nhập thông tin để điền form." : L"Sẵn sàng. Lưu card chỉ lưu trên máy; mở đăng ký sẽ điền form trên website."); Resize();
                         }
@@ -1116,8 +1125,21 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         case FixtureBlockMessage:if(app->areaFixture&&app->web)app->web->ExecuteScript(l?L"window.fixtureBlocked=true;toggle()":L"window.fixtureBlocked=false",nullptr);return 0;
         case FixtureAreaMessage:if(!app->areaSmokeReport.empty())for(auto& g:app->gameProcesses)if(g.panel==reinterpret_cast<HWND>(w)) {g.fixtureArea=static_cast<unsigned>(l)&255;g.fixtureRequests=static_cast<unsigned>(l)>>8;}return 0;
         case GameFocusMessage:if(app->controller)app->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);return 0;
+        case EcoRateMessage:{
+            const unsigned mode=HIWORD(l);
+            const int rate=static_cast<int>(LOWORD(l))-2;
+            if(mode!=app->ecoMode||rate>1000) return 0;
+            for(auto& g:app->gameProcesses)if(g.active&&g.panel==reinterpret_cast<HWND>(w)){
+                auto label=!mode?L"":rate==-2?L" · build chưa hỗ trợ":rate<0?L" · chờ FPS":L" · "+std::to_wstring(rate)+L" FPS";
+                if(g.ecoRate!=label){g.ecoRate=label;app->RefreshGameLabel(g);}break;
+            }
+            return 0;
+        }
         case EcoModeMessage:if(app->gameOnly)app->SetEcoMode(static_cast<unsigned>(w));return 0;
-        case EcoCapabilityMessage:for(auto& g:app->gameProcesses)if(g.panel==reinterpret_cast<HWND>(w))g.ecoCapable=true;return 0;
+        case EcoCapabilityMessage:for(auto& g:app->gameProcesses)if(g.panel==reinterpret_cast<HWND>(w)){
+            g.ecoCapable=true;
+            if(g.child)PostMessageW(g.child,EcoModeMessage,app->ecoMode,0);
+        }return 0;
         case GameVisibilityMessage:if(app->gameOnly&&app->controller){app->controller->put_IsVisible(w!=0);if(w)app->Resize();}return 0;
         case WM_CLOSE: app->Close(); DestroyWindow(window); return 0;
         case WM_DESTROY: PostQuitMessage(0); return 0;
@@ -1237,7 +1259,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = className.c_str();
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION); wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
             RegisterClassExW(&wc);
-            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.4";
+            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.5";
             RECT hostBounds{};if(app.hostWindow)GetClientRect(app.hostWindow,&hostBounds);
             DWORD style=app.hostWindow ? WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(0,wc.lpszClassName,windowTitle.c_str(),style,

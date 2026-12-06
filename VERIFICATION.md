@@ -1,30 +1,23 @@
-# Kiểm chứng 1.11.4 — 2026-12-06
+# Kiểm chứng 1.11.5
 
-Thay đổi: bỏ chặn hash game riêng cho đổi khu, theo yêu cầu người dùng. Native và JavaScript không đọc metadata build để cho phép gửi. Request, socket đang đăng nhập, cooldown và OCR xác nhận HUD giữ nguyên. Xem [cơ chế](docs/area-without-build-gate.md); kết quả bản trước ở [verification-1.11.3.md](docs/verification-1.11.3.md).
+**Sửa giới hạn FPS trên game build 93e26b68c056.** Đường chạy Unity trong Web.framework.js dùng kết quả false của preMainLoop để bỏ cập nhật. Module.ctx và GLctx cùng trỏ tới context WebGL hiện tại. Hash SHA256 framework công khai lấy ngày 2026-12-06 là 689fadee2d0ba6bceae74f364bc477b6480b494c85b25d8d232503f87830c2d7.
 
-## Build và kiểm tra cục bộ
+Manager áp dụng lại chế độ được chọn khi WebView chuyển trang và khi phiên con kết nối với cửa sổ chính. Sự kiện chuột/phím giữ giới hạn ở chế độ 10/15. Nhãn trên card đo số khung được phép vẽ theo thời gian thực. Khi thao tác ở chế độ VPS, Manager cho vẽ hình trong năm giây.
 
-- Build C++20 x64 `/O2 /MT /W4` thành công: MSVC 19.44.35228.0, Windows SDK 10.0.26100.0, WebView2 SDK 1.0.4370.26.
-- ManagerTests 10/10; AreaTests đạt; UpdaterTests 33/33.
-- JavaScript 46/46, không lỗi. Kiểm tra tích hợp cho phép build chưa có trong danh sách và thiếu hoàn toàn parser/metadata build, vẫn gửi đúng frame, vẫn chặn cooldown. Sai origin/path, chưa vào world, trang ẩn, canvas thiếu/lệch, socket đóng và nhiều socket vẫn không gửi.
-- Không chạy lại các bộ integration/restart updater vì không đổi updater. Kết quả lịch sử ở tài liệu 1.11.2.
+Bộ kiểm tra JS đạt 47/47, native đạt 10/10, AreaTests đạt và updater đạt 33/33. MSVC đã build cả Manager và launcher Windows x64.
 
-Lệnh đã chạy từ project:
+## Đo vòng lặp và WebGL
 
-```powershell
-.\build.ps1 -WebView2Sdk (Resolve-Path ..\manager-deps\webview2).Path -BuildDirectory ..\manager-build-1.11.4 -TestWorkspace ..\manager-tests-1.11.4 -RunTests
-```
+Dùng Edge headless, context WebGL2 với SwiftShader, đồng hồ thực, requestAnimationFrame và nguyên thân hàm runIter trích từ framework trên. Trang kiểm thử cục bộ mô phỏng mốc vào thế giới và đưa một lệnh clear vào mỗi cập nhật. Bộ đếm độc lập đếm lệnh tới context bên dưới bộ giới hạn. Mỗi chế độ chạy 2,4 giây.
 
-JavaScript được kiểm tra bằng `npm test` trong bản sao source/tests có dependencies đã pin tại workspace kiểm tra; có thể tái lập bằng `npm ci; npm test` ở project.
+| Chế độ | Cập nhật/giây | Lệnh clear chuyển tới WebGL |
+| --- | ---: | ---: |
+| Bình thường | 299,6 | 720 |
+| 15 FPS | 14,6 | 35 |
+| 10 FPS | 10,0 | 24 |
+| VPS hình 1 FPS | 299,7 | 3 |
+| VPS ẩn hình | 299,7 | 1 |
+| VPS Max | 28,7 | 1 |
+| Trở về bình thường | 299,6 | 720 |
 
-## Kiểm thử trên game thật
-
-Không mở/điều khiển giao diện game cho bản này. Chưa kiểm chứng đổi khu/OCR thực tế trên server ở game build mới. Bỏ khóa hash cho phép tiếp tục dùng request hiện có; không chứng minh trước rằng protocol/HUD của mọi build tương lai không thay đổi. Trạng thái đã gửi nhưng chưa xác nhận vẫn được báo riêng.
-
-Preset theo ảnh đang làm riêng, vẫn được lưu trong stash và không đóng gói. Danh sách tương thích đồ họa/eco/render không đổi.
-
-## Gói phát hành
-
-Chữ ký RSA3072 và hash payload được UpdaterTests xác minh. ZIP có đúng 9 tệp được phép, CRC đạt và payload/manifest/chữ ký trùng gói đã kiểm tra. SHA256 ZIP: `C35A420BA151AECE2473E6B4EBB23A13D544CFF9259C9429779A4C345E7A6042`.
-
-Sau phát hành: tải lại ZIP công khai qua HTTPS và đối chiếu SHA256 trùng gói đã kiểm tra; nguồn `releases/latest/download/release.manifest` trỏ đúng 1.11.4. Không khởi chạy updater hay game trên máy người dùng để kiểm tra lần này.
+Các số này đo cảnh WebGL kiểm thử, chưa đo nhân vật đang chiến đấu, sáu tài khoản hoặc CPU/RAM trên VPS. Lịch sử bản trước ở [verification-1.11.4.md](docs/verification-1.11.4.md).

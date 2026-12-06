@@ -59,7 +59,7 @@ globalThis.createBhlEco = function createBhlEco(options) {
           if(result===false)return false;
           const time=now();
           const cap=mode===3?30:mode===10||mode===15?mode:0;
-          if(cap&&(mode===3||!boosted())&&time-last+.01<1000/cap){++skipped;return false;}
+          if(cap&&time-last+.01<1000/cap){++skipped;return false;}
           last=time;++executed;
           render=!vps()||!renderReady||boosted()||lastRender===-Infinity||mode===1&&time-lastRender+.01>=1000;
           if(render){lastRender=time;++renderFrames;}
@@ -78,9 +78,10 @@ globalThis.createBhlEco = function createBhlEco(options) {
   }
   function setMode(value){
     if(![0,1,2,3,10,15].includes(value))throw new Error('INVALID_ECO_MODE');
-    mode=value;last=lastRender=-Infinity;sync();return stats();
+    if(mode!==value){mode=value;sampleMode=-1;last=lastRender=-Infinity;}
+    sync();return stats();
   }
-  function interact(){boostUntil=now()+5000;last=lastRender=-Infinity;render=true;sync();}
+  function interact(){boostUntil=now()+5000;lastRender=-Infinity;render=true;sync();}
   function stats(){
     const observed=module||options.module?.();
     let renderer='',version='';
@@ -94,18 +95,49 @@ globalThis.createBhlEco = function createBhlEco(options) {
       canvasWidth:observed?.canvas?.width??0,canvasHeight:observed?.canvas?.height??0,
       heapBytes:observed?.HEAPU8?.buffer?.byteLength??0,renderer,glVersion:version};
   }
+  let sampleMode=-1, sampleStart=0, sampleFrames=0;
+  function sampleRate(){
+    const time=now();
+    if(!mode||!module||(vps()&&!renderReady)){
+      sampleMode=-1;
+      return {mode,rate:-1};
+    }
+    if(sampleMode!==mode){
+      sampleMode=mode;sampleStart=time;sampleFrames=renderFrames;
+      return {mode,rate:-1};
+    }
+    if(time-sampleStart<2000)return null;
+    const rate=Math.round((renderFrames-sampleFrames)*1000/(time-sampleStart));
+    sampleStart=time;sampleFrames=renderFrames;
+    return {mode,rate};
+  }
   function dispose(){detach();memory(false);disposed=true;}
-  return Object.freeze({setMode,interact,sync,stats,dispose});
+  return Object.freeze({setMode,interact,sync,stats,sampleRate,dispose});
 };
 if(typeof window!=='undefined'&&!globalThis.BhlEco){
   const correctWorld=()=>location.origin==='https://bathoangluc.online'&&location.pathname==='/play/'&&
     performance.getEntriesByName('ef:world').length>0;
-  const ready=()=>correctWorld()&&globalThis.BhlBuilds?.supports('eco',BhlBuilds.documentBuild(document));
+  let documentBuild;
+  const build=()=>documentBuild ||= globalThis.BhlBuilds?.documentBuild(document);
+  const ready=()=>correctWorld()&&globalThis.BhlBuilds?.supports('eco',build());
   globalThis.BhlEco=createBhlEco({ready,module:()=>window.efUnity?.Module||null,
-    renderReady:()=>globalThis.BhlBuilds?.supports('renderEco',BhlBuilds.documentBuild(document)),
+    renderReady:()=>globalThis.BhlBuilds?.supports('renderEco',build()),
     memory:low=>window.chrome?.webview?.postMessage('BHL_ECO|'+(low?'LOW':'NORMAL'))});
   BhlEco.setMode(globalThis.__bhlEcoInitial||0);
-  const timer=setInterval(()=>BhlEco.sync(),1000);
+  let lastReport='';
+  const timer=setInterval(()=>{
+    BhlEco.sync();
+    if(location.origin!=='https://bathoangluc.online'||location.pathname!=='/play/')return;
+    const sample=BhlEco.sampleRate();
+    if(!sample)return;
+    let rate=sample.rate;
+    if(rate<0&&sample.mode&&correctWorld()&&build()&&(!ready()||([1,2,3].includes(sample.mode)&&!BhlBuilds.supports('renderEco',build()))))rate=-2;
+    const message='BHL_FPS|'+sample.mode+'|'+rate;
+    if(message!==lastReport||rate>=0){
+      window.chrome?.webview?.postMessage(message);
+      lastReport=message;
+    }
+  },1000);
   for(const name of ['pointerdown','keydown','wheel','resize'])window.addEventListener(name,()=>BhlEco.interact(),{capture:true,passive:true});
   window.addEventListener('pagehide',()=>{clearInterval(timer);BhlEco.dispose();},{once:true});
 }

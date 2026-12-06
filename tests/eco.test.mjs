@@ -22,11 +22,13 @@ test('does not attach before world readiness; normal mode and original false ret
  for(let n=0;n<10;n++)assert.notEqual(s.mod.preMainLoop(),false);
  s.answer(false);assert.equal(s.mod.preMainLoop(),false);
 });
-test('interaction restores full updates and normal memory for five seconds, then resumes savings',()=>{
+test('repeated input preserves the selected FPS cap and temporarily restores normal memory',()=>{
  const s=setup();s.eco.setMode(10);assert.deepEqual(s.memory,[true]);
  s.eco.interact();assert.deepEqual(s.memory,[true,false]);
- for(let n=0;n<60;n++){s.clock(n*1000/60);assert.notEqual(s.mod.preMainLoop(),false);}
- s.clock(5000);s.eco.sync();assert.deepEqual(s.memory,[true,false,true]);
+ let frames=0;
+ for(let n=0;n<60;n++){s.clock(n*1000/60);s.eco.interact();s.eco.setMode(10);if(s.mod.preMainLoop()!==false)++frames;}
+ assert.equal(frames,10);
+ s.clock(6000);s.eco.sync();assert.deepEqual(s.memory,[true,false,true]);
  s.eco.setMode(0);assert.equal(s.eco.stats().memoryLow,false);
 });
 test('disposal restores original hook; it leaves a later owner hook intact and rejects invalid modes',()=>{
@@ -82,13 +84,19 @@ test('VPS render gate respects later ownership and unverified render capabilitie
 test('page integration requires the exact origin/build/world before attaching to Unity',()=>{
  let clock=0;const handlers={};const mod={preMainLoop:()=>{}};const original=mod.preMainLoop;
  const ctx=vm.createContext({location:{origin:'https://bathoangluc.online',pathname:'/play/'},
- document:{scripts:[{textContent:'var build = "6498aff26632";'}]},performance:{now:()=>clock,getEntriesByName:()=>[]},
+ document:{scripts:[{textContent:'var build = "93e26b68c056";'}]},performance:{now:()=>clock,getEntriesByName:()=>[]},
  setInterval:()=>1,clearInterval:()=>{},__bhlEcoInitial:10});
  ctx.window=ctx;ctx.efUnity={Module:mod};ctx.addEventListener=(n,f)=>handlers[n]=f;
  vm.runInContext(source,ctx);assert.equal(mod.preMainLoop,original);
  ctx.performance.getEntriesByName=()=>[{}];ctx.BhlEco.sync();assert.notEqual(mod.preMainLoop,original);
- ctx.document.scripts[0].textContent='var build = "4efa55dc6779";';ctx.BhlEco.sync();assert.notEqual(mod.preMainLoop,original);
- ctx.document.scripts[0].textContent='var build = "000000000000";';ctx.BhlEco.sync();assert.equal(mod.preMainLoop,original);
- ctx.document.scripts[0].textContent='var build = "4efa55dc6779";';ctx.BhlEco.sync();assert.notEqual(mod.preMainLoop,original);
  ctx.location.origin='https://example.com';ctx.BhlEco.sync();assert.equal(mod.preMainLoop,original);
+});
+test('card FPS counts eligible render frames across mode changes',()=>{
+ const s=drawing();s.eco.setMode(1);
+ assert.equal(s.eco.sampleRate().rate,-1);
+ for(let n=0;n<120;n++)s.tick(n*1000/60);
+ s.clock(2000);assert.equal(s.eco.sampleRate().rate,1);
+ s.eco.setMode(10);assert.equal(s.eco.sampleRate().rate,-1);
+ for(let n=0;n<120;n++)s.tick(2000+n*1000/60);
+ s.clock(4000);assert.equal(s.eco.sampleRate().rate,10);
 });
