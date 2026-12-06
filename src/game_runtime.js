@@ -2,8 +2,8 @@
 globalThis.BhlGameRuntime = (() => {
   const build='93e26b68c056';
   const appTypeName='Emberfall.Boot.EmberfallApp, Emberfall.Boot';
-  const slots={text:90349,type:88348,find:67673};
-  function findApp(module){
+  const presetSlots={text:90349,type:88348,find:67673};
+  function findApp(module,slots=presetSlots){
     const stack=module.asm;
     const frame=stack.stackSave();
     let app;

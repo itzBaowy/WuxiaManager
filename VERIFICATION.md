@@ -1,13 +1,24 @@
-# Kiểm chứng 1.11.9
+# Kiểm chứng 1.11.10
 
-## Đường gọi đổi khu
+## Tương thích đổi khu qua hai build
 
-Trang /play/ khai báo build 93e26b68c056. SHA-256 của Web.wasm dùng để đối chiếu là D7766636E5CD87B5581088B1212A668587E98C09ED3A93E49FD4F86D1DCD3183. Dùng bảng phần tử WebAssembly và thuộc tính phương thức trong DLL do Cpp2IL trích xuất để đối chiếu các slot. Trên HUD, ToggleKhuPicker (slot 49805) mở KhuPicker. Clicked của KhuPicker là slot 50617, chỉ số hàm WebAssembly 71358. KhuWindow là một lớp khác. Manager lấy đúng chỉ số hàng từ danh sách mà KhuPicker dùng và gọi Clicked một lần cho mỗi lượt chọn được trình chọn tiếp nhận.
+Ngày 07/12/2026, trang game phục vụ build f9f41f6c515c. Manager tra mục nhập phương thức theo assembly, lớp, tên và tham số trong metadata IL2CPP v39, đối chiếu số tham số của hàm trong bảng WebAssembly và lấy vị trí các trường từ dữ liệu đăng ký kiểu. Phép tra không dùng mã build. Nút vẫn đi qua hàm KhuPicker.Clicked của game.
 
-## Kiểm thử hàm của game
+| Build | SHA-256 của Web.wasm | Vị trí ToggleKhuPicker | Vị trí Clicked |
+| --- | --- | ---: | ---: |
+| 93e26b68c056 | D7766636E5CD87B5581088B1212A668587E98C09ED3A93E49FD4F86D1DCD3183 | 49805 | 50617 |
+| f9f41f6c515c | 702F21809008F7552E8A0EECBB46EB491D989D41DE015B80E705A5AD04941D93 | 50011 | 50823 |
 
-Đã chạy ngoại tuyến thân hàm WebAssembly 71358 của build trên, với bộ nhớ phiên và các hàm phụ thuộc mô phỏng. Bridge chọn đúng hàng khu 4 trong danh sách đảo thứ tự. Hai lượt bấm đi vào hàm gốc. Lượt được phép đi đến bước gửi mô phỏng. Khi hàm kiểm tra của game trả lý do chặn, lượt thứ hai đi đến thông báo và dừng trước bước gửi. Không có kết nối đến máy chủ game trong phép thử này.
+Tái lập ngoại tuyến bằng lệnh dưới với hai tệp thuộc cùng một build. Bài kiểm tra nạp WASM gốc, đặt bản metadata của game vào bộ nhớ, tra bảng hàm, xác nhận kết quả được lưu theo phiên và xác nhận lỗi khi thiếu metadata.
 
-## Build và kiểm thử Manager
+~~~powershell
+node tools/check-area-binding.mjs Web.wasm global-metadata.dat
+~~~
 
-Build MSVC x64 thành công. ManagerTests đạt 10/10, AreaTests đạt, UpdaterTests đạt 33/33 và JavaScript đạt 48/48. Bài thử tích hợp dùng tùy chọn --area-smoke cùng --data-dir riêng. Hai WebView2, gồm một card nền, chạy mã chọn khu của Manager với mô hình client cục bộ. Mỗi card nhận đủ hai lượt bấm (khu 22 rồi khu 23). Chưa thử đổi khu trên nhân vật thật ở bản phát hành này. Xem [kiểm chứng 1.11.8](docs/verification-1.11.8.md).
+## Kiểm tra trên trang game
+
+Trong Chrome với profile mới, mở /play/ của game và đợi Unity khởi tạo. Trên chính bộ nhớ của phiên này, Manager tìm được Clicked ở vị trí 50823 và tìm được đối tượng EmberfallApp bằng các hàm vừa tra. Lượt kiểm tra thực hiện trước khi đăng nhập. Chưa kiểm thử chuyển khu của nhân vật thật trên máy chủ ở bản phát hành này.
+
+## Kiểm tra Manager
+
+Build MSVC x64 thành công. ManagerTests đạt 10/10, AreaTests đạt, UpdaterTests đạt 33/33 và JavaScript đạt 50/50. Hai WebView2 mô phỏng trong bài --area-smoke đều nhận hai lượt chọn theo thứ tự. Các bài JS kiểm tra mã build lạ, thiếu bộ đọc mã build, cấu trúc không tương thích và việc game từ chối yêu cầu. Xem [kiểm chứng 1.11.9](docs/verification-1.11.9.md).

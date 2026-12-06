@@ -24,6 +24,7 @@ std::wstring AreaResultText(AreaResult r) {
     case AreaResult::Selected:return L"Đã chuyển lựa chọn cho game";
     case AreaResult::SelectedTimeout:return L"Game chưa trả danh sách khu";
     case AreaResult::PickerUnavailable:return L"Danh sách khu đã thay đổi hoặc đã đóng";
+    case AreaResult::PickerIncompatible:return L"Không nhận diện được hàm hoặc dữ liệu chọn khu của game";
     case AreaResult::AreaMissing:return L"Game không có khu này trong danh sách";
     case AreaResult::Sent:return L"Đã gửi yêu cầu";
     case AreaResult::SendFailed:return L"Gửi yêu cầu thất bại";

@@ -2,7 +2,13 @@
 window.fixtureArea=15;window.fixtureRequests=0;window.fixtureTicks=0;
 setInterval(()=>++window.fixtureTicks,100);
 globalThis.bhlAreaView=()=> 'READY';
-globalThis.BhlBuilds={documentBuild:()=> '93e26b68c056'};
+globalThis.bhlAreaBinding=()=>{
+  const slots={hud:44792,toggle:49805,current:50599,open:50604,travel:50605,
+    list:50611,refresh:50613,clicked:50617};
+  const offsets={session:16,ui:24,save:28,phase:8,pickerUi:8,shown:72,
+    rows:52,items:8,size:12,capacity:12,data:16,shard:8};
+  return {slots,offsets};
+};
 globalThis.BhlGameRuntime={build:'93e26b68c056',findApp:()=>64};
 const heap=new Uint32Array(512);
 const put=(address,value)=>{heap[address/4]=value;};

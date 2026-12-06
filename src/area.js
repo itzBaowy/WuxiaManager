@@ -5,26 +5,24 @@ globalThis.bhlAreaView = function bhlAreaView() {
   return 'READY';
 };
 
-// The HUD's own picker on build 93e26b68c056. Clicked takes a row index.
+// The HUD's own picker in the running client. Clicked takes a row index.
 globalThis.bhlSelectArea = (() => {
-  const slots={hud:44792,toggle:49805,current:50599,open:50604,travel:50605,
-    list:50611,refresh:50613,clicked:50617};
-  const offsets={session:16,ui:24,save:28,phase:8,pickerUi:8,shown:72,
-    rows:52,items:8,size:12,capacity:12,data:16,shard:8};
   let waiting=null;
   return function selectArea(area,token,first){
     if(first)waiting=null;
     if(!Number.isInteger(area)||area<1||area>50)return 'MISSING';
     if(bhlAreaView()!=='READY')return 'NOT_WORLD';
-    if(globalThis.BhlBuilds?.documentBuild(document)!==BhlGameRuntime.build)return 'WRONG_BUILD';
     const m=window.efUnity?.Module;
     if(!m)return 'NOT_WORLD';
+    const binding=bhlAreaBinding(m);
+    if(!binding)return 'INCOMPATIBLE';
+    const {slots,offsets}=binding;
     function word(base,offset){
       const addr=base+offset;
       if(!base||base%4||addr+4>m.HEAPU32.byteLength)throw Error('Invalid picker data');
       return m.HEAPU32[addr/4];
     }
-    const app=BhlGameRuntime.findApp(m);
+    const app=BhlGameRuntime.findApp(m,slots);
     if(!app)return 'NOT_WORLD';
     const ui=word(app,offsets.ui),session=word(app,offsets.session);
     const save=session&&word(session,offsets.save);

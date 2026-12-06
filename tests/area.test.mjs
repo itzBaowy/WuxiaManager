@@ -33,6 +33,9 @@ test('area readiness requires the play route but works for hidden cards without 
 function pickerFixture(){
   const w=page(),slots={hud:44792,toggle:49805,current:50599,open:50604,travel:50605,
     list:50611,refresh:50613,clicked:50617};
+  const offsets={session:16,ui:24,save:28,phase:8,pickerUi:8,shown:72,
+    rows:52,items:8,size:12,capacity:12,data:16,shard:8};
+  w.bhlAreaBinding=()=>({slots,offsets});
   const app=64,ui=128,session=256,save=384,picker=512,model=768,rows=896,items=1024;
   const heap=new Uint32Array(1024), set=(base,field,value)=>heap[(base+field)/4]=value;
   set(app,24,ui);set(app,16,session);set(session,28,save);set(save,8,2);
@@ -81,12 +84,24 @@ test('waits for the open picker to load without toggling it again or duplicating
   assert.equal(invoke(4,11,false),'HANDLED');assert.equal(invoke(4,11,false),'UNAVAILABLE');
   assert.deepEqual(game.clicks,[1]);assert.equal(game.opens,1);
 });
-test('honours picker refusal and excludes travel mode, closed pickers, unknown builds and missing rows',()=>{
+test('honours picker refusal and excludes travel mode, closed pickers and missing rows',()=>{
   const {game,invoke}=pickerFixture();game.canOpen=false;
   assert.equal(invoke(4,11,true),'BLOCKED');game.open=true;game.travel=true;
   assert.equal(invoke(4,12,true),'BUSY');game.travel=false;
   assert.equal(invoke(5,13,true),'MISSING');game.loaded=false;
   assert.equal(invoke(4,14,true),'LOADING');game.open=false;
-  assert.equal(invoke(4,14,false),'UNAVAILABLE');game.build='ffffffffffff';
-  assert.equal(invoke(4,15,true),'WRONG_BUILD');assert.deepEqual(game.clicks,[]);
+  assert.equal(invoke(4,14,false),'UNAVAILABLE');assert.deepEqual(game.clicks,[]);
+});
+
+test('selects an area on renamed builds and without a build parser',()=>{
+  const {w,game,invoke}=pickerFixture();
+  game.build='f9f41f6c515c';assert.equal(invoke(4,15,true),'HANDLED');
+  delete w.BhlBuilds;assert.equal(invoke(8,16,true),'HANDLED');
+  assert.deepEqual(game.clicks,[1,0]);
+});
+test('unrecognizable picker metadata stops before accessing the app or invoking a game method',()=>{
+  const {w,game,invoke}=pickerFixture();
+  w.bhlAreaBinding=()=>null;w.BhlGameRuntime.findApp=()=>assert.fail('Unexpected game call');
+  assert.equal(invoke(4,15,true),'INCOMPATIBLE');
+  assert.equal(game.opens,0);assert.deepEqual(game.clicks,[]);
 });

@@ -16,4 +16,5 @@
 111 RCDATA "character_preset.js"
 112 RCDATA "game_runtime.js"
 113 RCDATA "area_fixture.js"
+114 RCDATA "area_binding.js"
 201 RCDATA "launcher-public-key.blob"

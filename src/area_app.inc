@@ -60,7 +60,7 @@ void FinishArea(bhl::AreaResult result,const std::wstring& reason={}) {
     if(!areaReport.empty()){
         auto escaped=bhl::JsString(reason.empty()?bhl::AreaResultText(result):reason);std::string ascii;for(auto c:escaped)ascii+=static_cast<char>(c);
         std::ofstream out(areaReport,std::ios::binary);
-        out<<"{\"version\":\"1.11.9\",\"targetArea\":"<<areaTarget
+        out<<"{\"version\":\"1.11.10\",\"targetArea\":"<<areaTarget
            <<",\"directRequest\":false,\"selectedInGameUI\":"<<(result==bhl::AreaResult::Selected?"true":"false")
            <<",\"confirmed\":false,\"result\":"<<static_cast<unsigned>(result)<<",\"message\":"<<ascii<<"}\n";
     }
@@ -102,7 +102,7 @@ void PollArea() {
             else if(state==L"MISSING")FinishArea(bhl::AreaResult::AreaMissing);
             else if(state==L"UNAVAILABLE")FinishArea(bhl::AreaResult::PickerUnavailable);
             else if(state==L"NOT_WORLD")FinishArea(bhl::AreaResult::NotWorld);
-            else if(state==L"WRONG_BUILD")FinishArea(bhl::AreaResult::WrongBuild);
+            else if(state==L"INCOMPATIBLE")FinishArea(bhl::AreaResult::PickerIncompatible);
             else FinishArea(bhl::AreaResult::BrowserError);
             return S_OK;
         }).Get());
@@ -117,7 +117,7 @@ void StartAreaFixture() {
 }
 void WriteAreaSmoke(bool passed) {
     std::ofstream out(areaSmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.9\",\"passed\":"<<(passed?"true":"false")
+    out<<"{\"version\":\"1.11.10\",\"passed\":"<<(passed?"true":"false")
         <<",\"localFixtureOnly\":true,\"areas\":[";
     for(size_t i=0;i<gameProcesses.size();++i){if(i)out<<',';out<<gameProcesses[i].fixtureArea;}
     out<<"],\"selectionCounts\":[";for(size_t i=0;i<gameProcesses.size();++i){if(i)out<<',';out<<gameProcesses[i].fixtureRequests;}out<<"]}\n";out.close();PostMessageW(window,WM_CLOSE,0,0);
