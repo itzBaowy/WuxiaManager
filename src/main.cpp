@@ -104,7 +104,6 @@ struct App {
     std::optional<bhl::Account> pending;
     bool openingGame = false, websiteAuthenticated = false, gamePage = false, resumeClicked = false, gameAuthenticated = false;
     bool graphicsPreparing = false, graphicsApplied = false;
-    bool graphicsSkipped=false;
     bool pollInFlight = false, capturePending = false, worldEntered = false, loginSubmitted = false;
     unsigned captureToken = 0, ocrAttempts = 0;
     long captureWidth = 0, captureHeight = 0;
@@ -117,7 +116,7 @@ struct App {
 
     int D(int value) const { return MulDiv(value, static_cast<int>(dpi), 96); }
     bool Smoke() const { return !smokeReport.empty(); }
-    void Status(const std::wstring& text) { if (!closing) SetWindowTextW(status, (text+(graphicsSkipped?L" · Preset đồ họa chưa xác minh cho build hiện tại.":L"")).c_str()); }
+    void Status(const std::wstring& text) { if (!closing) SetWindowTextW(status, text.c_str()); }
     HWND Control(const wchar_t* klass, const wchar_t* text, DWORD style, int id = 0, DWORD ex = 0) {
         auto h = CreateWindowExW(ex, klass, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0,
             window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
@@ -247,7 +246,7 @@ struct App {
         if(!graphicsSmokeReport.empty()) {
             std::ofstream report(graphicsSmokeReport,std::ios::binary);
             auto escaped=bhl::JsString(message);std::string ascii;for(wchar_t c:escaped)ascii+=static_cast<char>(c);
-            report << "{\"version\":\"1.11.11\",\"passed\":" << (pass?"true":"false")
+            report << "{\"version\":\"1.11.12\",\"passed\":" << (pass?"true":"false")
                 << ",\"graphicsDefaultsApplied\":" << (graphicsApplied?"true":"false")
                 << ",\"browserMuted\":" << (BrowserMuted()?"true":"false") << ",\"message\":" << ascii << "}\n";
             report.close();PostMessageW(window,WM_CLOSE,0,0);return;
@@ -292,7 +291,7 @@ struct App {
         if (count <= 0) throw std::runtime_error("Invalid fill script encoding.");
         std::wstring source(count, L'\0');
         MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes, size, source.data(), count);
-        return id==103?FillSource(107)+L"\n"+source:source;
+        return source;
     }
     void Fill() {
         if (!pending || !busy) return;
@@ -493,7 +492,7 @@ struct App {
     }
     void WriteHostSmoke(bool passed) {
         std::ofstream report(hostSmokeReport,std::ios::binary);
-        report << "{\"version\":\"1.11.11\",\"passed\":" << (passed?"true":"false")
+        report << "{\"version\":\"1.11.12\",\"passed\":" << (passed?"true":"false")
             << ",\"allWebViewsMuted\":" << (passed?"true":"false")
             << ",\"embeddedGames\":2,\"distinctProcesses\":" << (gameProcesses.size()==2&&gameProcesses[0].processId!=gameProcesses[1].processId?"true":"false")
             << ",\"browserContextsRan\":" << (hostSmokeStage>0?"true":"false")
@@ -544,7 +543,7 @@ struct App {
         pending = accounts[selected]; busy = true; openingGame = true; ++generation; navigation = 0;
         websiteAuthenticated = false; gamePage = false; resumeClicked = false; worldEntered = false; gameAuthenticated = false;
         pollInFlight = false; capturePending = false; loginSubmitted = false; ocrAttempts = 0;
-        graphicsPreparing = false; graphicsApplied = false;graphicsSkipped=false;
+        graphicsPreparing = false; graphicsApplied = false;
         EnableWindow(open, FALSE); EnableWindow(game, FALSE); if (cards) InvalidateRect(cards,nullptr,TRUE);
         Status(L"Đang đăng nhập website bằng " + pending->name + L"…");
         SetTimer(window,1,180000,nullptr);
@@ -555,8 +554,8 @@ struct App {
         Status(L"Đang lưu cài đặt hiển thị, đồ họa và tự động cho tài khoản…");
         auto prefix = bhl::JsString(L"BHL_GRAPHICS|"+std::to_wstring(generation)+L"|");
         auto account = bhl::JsString(pending ? pending->name : L"preset_fixture");
-        auto script = FillSource(103)+L"\nBhlGraphics.apply("+account+L").then(r=>chrome.webview.postMessage("+prefix+
-            L"+(r.applied?'OK':'SKIP|'+r.build))).catch(e=>chrome.webview.postMessage("+prefix+L"+'ERROR: '+String(e.message||e)));";
+        auto script = FillSource(103)+L"\nBhlGraphics.apply("+account+L").then(()=>chrome.webview.postMessage("+prefix+
+            L"+'OK')).catch(e=>chrome.webview.postMessage("+prefix+L"+'ERROR: '+String(e.message||e)));";
         if (FAILED(web->ExecuteScript(script.c_str(),nullptr))) Complete(L"Không chuẩn bị được preset đồ họa.");
     }
     void SubmitLogin() {
@@ -883,12 +882,6 @@ struct App {
                             // accountLoginStatus confirms on the origin's homepage before game launch.
                             if((uri!=L"https://bathoangluc.online/" && !uri.starts_with(L"https://bathoangluc.online/tai-khoan.html"))||!message.starts_with(prefix))return S_OK;
                             graphicsPreparing=false;
-                            if(message.substr(prefix.size()).starts_with(L"SKIP|")){
-                                graphicsSkipped=true;graphicsApplied=false;
-                                if(!graphicsSmokeReport.empty()){Complete(L"Build chưa xác minh; không ghi setting.",false);return S_OK;}
-                                Status(L"Đang mở game với setting hiện có.");
-                                if(FAILED(web->Navigate(bhl::GameUrl)))Complete(L"Không mở được game.");return S_OK;
-                            }
                             if(message.substr(prefix.size())!=L"OK"){Complete(L"Không áp dụng được đồ họa: "+message.substr(prefix.size()));return S_OK;}
                             graphicsApplied=true;Status(L"Đã lưu cài đặt cho tài khoản. Đang tải game…");
                             if(!graphicsSmokeReport.empty()){Complete(L"Đã ghi và đọc lại cài đặt; không gửi đăng nhập.",true);return S_OK;}
@@ -1012,7 +1005,7 @@ struct App {
                                 Resize(); StartGame();
                             }
                         } else {
-                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.11</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
+                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.12</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
                             EnableWindow(open, TRUE);
                             Status(readOnly ? L"Kho đang ở chế độ chỉ đọc. Có thể nhập thông tin để điền form." : L"Sẵn sàng. Lưu card chỉ lưu trên máy; mở đăng ký sẽ điền form trên website."); Resize();
                         }
@@ -1260,7 +1253,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = className.c_str();
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION); wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
             RegisterClassExW(&wc);
-            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.11";
+            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.12";
             RECT hostBounds{};if(app.hostWindow)GetClientRect(app.hostWindow,&hostBounds);
             DWORD style=app.hostWindow ? WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(0,wc.lpszClassName,windowTitle.c_str(),style,

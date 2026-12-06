@@ -32,7 +32,7 @@ Máy phát triển: Visual Studio 2022 Build Tools, C++ desktop x64, Windows SDK
 
 ```powershell
 # Trong thư mục project đã sửa mã nguồn, dùng phiên bản mới chưa từng phát hành:
-.\tools\Publish-Release.ps1 -Version 1.11.12
+.\tools\Publish-Release.ps1 -Version 1.11.13
 ```
 
 Lệnh đổi version, build, chạy kiểm tra native, ký bản cập nhật, tạo ZIP và tải lên một draft Release; chỉ công bố sau khi đủ bốn asset. Cần giữ nguyên khóa ký đã dùng cho launcher đầu tiên. Không tạo khóa mới mỗi lần build. Mã nguồn được commit/push riêng bằng Git; lệnh phát hành chỉ tải binary/assets, không tự commit các sửa đổi của bạn.
@@ -57,7 +57,7 @@ Khóa công khai được nhúng trong launcher (`src/launcher-public-key.blob`)
 
 ## Cài đặt khi vào nhân vật
 
-Từ 1.11.6, trên game build `93e26b68c056`, Manager ghi cài đặt vào profile của card trước khi tải game. Khi vào nhân vật, Manager đối chiếu tài khoản và đọc lại các tùy chọn trong game. Bạn có thể điều chỉnh để chơi trong phiên hiện tại. Preset được áp dụng lại ở lần vào sau.
+Từ **1.11.12**, Manager lưu các cài đặt Hiển thị, Đồ họa và Tự động vào profile của từng card trước khi tải game. Khi vào nhân vật, Manager tìm các hàm cài đặt theo tên trong client đang chạy, đối chiếu tài khoản rồi áp dụng và đọc lại giá trị. Thay đổi mã build không chặn hai bước này. Nếu client đổi định dạng hoặc thiếu hàm cài đặt, Manager báo lỗi ở bước tương ứng. Bạn có thể chỉnh trong phiên hiện tại. Preset được áp dụng lại ở lần vào sau.
 
 - **Hiển thị** ẩn người chơi khác, tên trên đầu, số sát thương, chữ chạy hội thoại, tab Dị tượng Trúc Cơ, hiệu ứng, pháp bảo, động phủ người khác và con trỏ kiếm. Tắt thu phóng, rung màn hình và camera đột phá.
 - **Đồ họa** bật đồ họa nhẹ, tắt thời tiết, giảm chớp sáng. Tắt ngày đêm, đêm sáng hơn, chuyển động cây nước và chỉ số FPS trong game.

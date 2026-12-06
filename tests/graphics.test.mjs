@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-const source=await readFile(new URL('../src/builds.js',import.meta.url),'utf8')+'\n'+await readFile(new URL('../src/graphics.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../src/graphics.js',import.meta.url),'utf8');
 const context=vm.createContext({TextDecoder,TextEncoder,Uint8Array,DataView});
 vm.runInContext(source,context);
 const gfx=context.BhlGraphics;
@@ -51,21 +51,11 @@ test('rejects the game page and other origins before opening storage',async()=>{
     context.location=location;await assert.rejects(gfx.apply());
   }
 });
-test('does not write settings for unknown builds; fetch and malformed-build errors still fail clearly',async()=>{
+test('starts profile preparation without fetching or reading a game build',async()=>{
   context.location={origin:'https://bathoangluc.online',pathname:'/'};
-  context.fetch=async()=>({ok:false});await assert.rejects(gfx.apply());
-  context.fetch=async()=>({ok:true,text:async()=> 'var build = "000000000000";'});
-  context.indexedDB={open:()=>{throw new Error('Must not open storage for unknown build');}};
-  const result=await gfx.apply();assert.equal(result.applied,false);assert.equal(result.build,'000000000000');
-  context.fetch=async()=>({ok:true,text:async()=> 'no build declaration'});await assert.rejects(gfx.apply(),/mã build/);
-});
-test('both verified game builds pass the compatibility check before opening storage',async()=>{
-  context.location={origin:'https://bathoangluc.online',pathname:'/'};
-  for(const build of ['6498aff26632','4efa55dc6779']){
-    context.fetch=async()=>({ok:true,text:async()=>`var build = "${build}";`});
-    context.indexedDB={open:()=>{throw new Error('REACHED_VERIFIED_STORAGE');}};
-    await assert.rejects(gfx.apply(),/REACHED_VERIFIED_STORAGE/);
-  }
+  context.fetch=()=>assert.fail('Unexpected network request');
+  context.indexedDB={open:()=>{throw Error('Reached card storage');}};
+  await assert.rejects(gfx.apply('alpha'),/Reached card storage/);
 });
 test('full login preset writes typed display and auto options only for this account',()=>{
  const str=(name,text)=>({name,key:new TextEncoder().encode(name),value:new TextEncoder().encode(text),type:text.length});

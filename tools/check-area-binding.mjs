@@ -17,6 +17,10 @@ const m={asm,HEAPU8:new Uint8Array(asm.memory.buffer),HEAPU32:new Uint32Array(as
 m.HEAPU8.set(meta,base);
 const context=vm.createContext({});
 vm.runInContext(readFileSync(new URL('../src/area_binding.js',import.meta.url),'utf8'),context);
+vm.runInContext(readFileSync(new URL('../src/character_preset.js',import.meta.url),'utf8'),context);
+const preset=context.BhlCharacterPreset.bind(m);
+assert.ok(preset,'Failed to resolve the character settings');
+console.log('Resolved settings',Object.keys(preset.slots).length,JSON.stringify(preset.offsets));
 const result=context.bhlAreaBinding(m);
 assert.ok(result,'Failed to resolve game picker');
 assert.equal(context.bhlAreaBinding(m),result);

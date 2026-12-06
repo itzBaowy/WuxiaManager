@@ -1,9 +1,7 @@
 // Measured IL2CPP method-table slots for the game client.
 globalThis.BhlGameRuntime = (() => {
-  const build='93e26b68c056';
   const appTypeName='Emberfall.Boot.EmberfallApp, Emberfall.Boot';
-  const presetSlots={text:90349,type:88348,find:67673};
-  function findApp(module,slots=presetSlots){
+  function findApp(module,slots){
     const stack=module.asm;
     const frame=stack.stackSave();
     let app;
@@ -17,5 +15,5 @@ globalThis.BhlGameRuntime = (() => {
     } finally { stack.stackRestore(frame); }
     return app;
   }
-  return Object.freeze({build,findApp});
+  return Object.freeze({findApp});
 })();

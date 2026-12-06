@@ -1,31 +1,22 @@
 // Unity wasm32 / IL2CPP metadata v39. Resolve methods and fields from this
 // instance's registered assemblies. No game release IDs or method-table slots.
-globalThis.bhlAreaBinding = (() => {
+globalThis.bhlCreateGameBinding = (features) => {
   const cache=new WeakMap();
-  const assemblies=[
+  const core=[
     ['mscorlib.dll','System.Runtime.InteropServices','Marshal',
       {text:['PtrToStringAnsi','ptr']},{}],
     ['mscorlib.dll','System','Type',{type:['GetType','typeName']},{}],
     ['UnityEngine.CoreModule.dll','UnityEngine','Object',
-      {find:['FindFirstObjectByType','type','findObjectsInactive']},{}],
-    ['Emberfall.Boot.dll','Emberfall.Boot','EmberfallApp',{}, {session:'session',ui:'ui'}],
-    ['Emberfall.State.dll','Emberfall.State','GameSession',{}, {save:'<State>k__BackingField'}],
-    ['Emberfall.State.dll','Emberfall.State','GameState',{}, {phase:'Phase'}],
-    ['Emberfall.State.dll','Emberfall.State','ShardView',{}, {rows:'Rows'}],
-    ['Emberfall.State.dll','Emberfall.State','ShardRow',{}, {shard:'Shard'}],
-    ['Emberfall.UI.dll','Emberfall.UI','UiRoot',{hud:['get_Hud']},{}],
-    ['Emberfall.UI.dll','Emberfall.UI','Hud',{toggle:['ToggleKhuPicker']},{}],
-    ['Emberfall.UI.dll','Emberfall.UI','KhuPicker',
-      {current:['get_Current'],open:['get_IsOpen'],travel:['get_ForTravel'],list:['List'],
-       refresh:['Refresh'],clicked:['Clicked','i']},{pickerUi:'ui',shown:'shown'}],
-    ['mscorlib.dll','System.Collections.Generic','List`1',{}, {items:'_items',size:'_size'}]
+      {find:['FindFirstObjectByType','type','findObjectsInactive']},{}]
   ];
+  const assemblies=core.concat(features);
+
 
   function resolve(module){
     const bytes=module.HEAPU8, words=module.HEAPU32,table=module.asm.__indirect_function_table;
     const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     const u32=a=>dv.getUint32(a,true), u16=a=>dv.getUint16(a,true);
-    const fail=()=>{throw Error('Incompatible game picker metadata');};
+    const fail=()=>{throw Error('Incompatible game metadata');};
     function section(base,id,stride){
       const entry=base+8+12*id,start=base+u32(entry),length=u32(entry+4),count=u32(entry+8);
       if(start<base+380||start+length>bytes.length||!count||(stride&&length!==count*stride))fail();
@@ -149,4 +140,18 @@ globalThis.bhlAreaBinding = (() => {
     if(result)cache.set(module,result);
     return result;
   };
-})();
+};
+
+globalThis.bhlAreaBinding=bhlCreateGameBinding([
+    ['Emberfall.Boot.dll','Emberfall.Boot','EmberfallApp',{}, {session:'session',ui:'ui'}],
+    ['Emberfall.State.dll','Emberfall.State','GameSession',{}, {save:'<State>k__BackingField'}],
+    ['Emberfall.State.dll','Emberfall.State','GameState',{}, {phase:'Phase'}],
+    ['Emberfall.State.dll','Emberfall.State','ShardView',{}, {rows:'Rows'}],
+    ['Emberfall.State.dll','Emberfall.State','ShardRow',{}, {shard:'Shard'}],
+    ['Emberfall.UI.dll','Emberfall.UI','UiRoot',{hud:['get_Hud']},{}],
+    ['Emberfall.UI.dll','Emberfall.UI','Hud',{toggle:['ToggleKhuPicker']},{}],
+    ['Emberfall.UI.dll','Emberfall.UI','KhuPicker',
+      {current:['get_Current'],open:['get_IsOpen'],travel:['get_ForTravel'],list:['List'],
+       refresh:['Refresh'],clicked:['Clicked','i']},{pickerUi:'ui',shown:'shown'}],
+    ['mscorlib.dll','System.Collections.Generic','List`1',{}, {items:'_items',size:'_size'}]
+]);

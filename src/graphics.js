@@ -1,8 +1,7 @@
-/* Verified feature builds are centralized in builds.js. */
 globalThis.BhlGraphics = (() => {
   'use strict';
   const config = Object.freeze({
-    build: BhlBuilds.current, database: '/idbfs', version: 21, store: 'FILE_DATA',
+    database: '/idbfs', version: 21, store: 'FILE_DATA',
     directory: '/idbfs/74900e0b235c5da843a6f734e92b44e4',
     values: Object.freeze({ 'ef.gfx.light': 1, 'ef.gfx.weather': 0, 'ef.gfx.weather_flash': 0 }),
   });
@@ -128,12 +127,6 @@ globalThis.BhlGraphics = (() => {
   async function apply(account) {
     if (location.origin !== 'https://bathoangluc.online' || !['/','/tai-khoan.html'].includes(location.pathname))
       throw new Error('Chỉ chuẩn bị setting trước khi tải game trên đúng website.');
-    const response = await fetch('/play/',{credentials:'same-origin',cache:'no-store'});
-    if (!response.ok) throw new Error('Không kiểm tra được build game.');
-    const html = await response.text();
-    const build=BhlBuilds.read(html);
-    if(!build)throw new Error('Không đọc được mã build game duy nhất.');
-    if(!BhlBuilds.supports('graphics',build))return {applied:false,build,reason:'UNVERIFIED_BUILD'};
     const db = await open();
     let settings;
     try {
@@ -145,7 +138,7 @@ globalThis.BhlGraphics = (() => {
           try {
             const original=req.result;
             const rows=original?decode(original.contents):[];
-            settings=BhlBuilds.supports('accountPreset',build)?settingsFor(account,rows):config.values;
+            settings=settingsFor(account,rows);
             const contents=applyValues(rows,settings);
             if (original && contents.length === original.contents.length && contents.every((v,i)=>v===original.contents[i])) return;
             // Keep the last original in the same atomic transaction as the change.
@@ -164,7 +157,7 @@ globalThis.BhlGraphics = (() => {
         return entry.type!==254||new DataView(entry.value.buffer,entry.value.byteOffset,4).getInt32(0,true)!==value;
       }))
         throw new Error('Giá trị đồ họa đọc lại không khớp.');
-      return {applied:true,build,count:Object.keys(settings).length};
+      return {applied:true,count:Object.keys(settings).length};
     } finally { db.close(); }
   }
   return Object.freeze({config,decode,encode,patch,apply,settingsFor,applyValues});

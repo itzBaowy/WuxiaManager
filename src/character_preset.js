@@ -1,34 +1,71 @@
-/* In-world settings from the normal OptionsWindow on Unity build 93e26b68c056.
-   Table slots and wasm32 field offsets are specific to the framework measured for this build. */
+// Apply settings through the options implemented by the active Unity client.
 globalThis.BhlCharacterPreset = (() => {
-  const build = BhlGameRuntime.build;
-  const slots = Object.freeze({ delay:33178,
-    setDelay:33179, pill:33945, setPill:33946, pathOn:40150, setQuestPath:40149 });
-  const layout = Object.freeze({ appSession:16, sessionClass:7178656, save:28,
-    account:12, character:20, worldPhase:8, id:8, stringLength:8, stringData:12 });
-
-  // Getter, setter and UI value. These are Unity method-table slots, not file offsets.
   const globalOptions = [
-    ['Đồ họa nhẹ',10182,61397,1], ['Thời tiết',64445,64446,0], ['Chớp sáng',64448,64449,0],
-    ['Ngày đêm',64658,64659,0], ['Đêm sáng hơn',64660,64661,0], ['Cây, nước chuyển động',61573,61574,0],
-    ['Hiện FPS',51730,51731,0], ['Chữ chạy hội thoại',60526,60527,0], ['Tên trên đầu (ẩn)',57026,57027,1],
-    ['Số sát thương',57029,57030,0], ['Thu phóng',64814,64815,0], ['Rung màn hình',63352,63353,0],
-    ['Camera đột phá',64803,64804,0], ['Con trỏ kiếm',64013,64014,0],
-    ['Chiêu người khác (ẩn)',11087,57031,1], ['Chiêu của mình (ẩn)',57032,57033,1],
-    ['Pháp bảo người khác (ẩn)',63181,63182,1], ['Pháp bảo của mình (ẩn)',63183,63184,1],
-    ['Đột phá người khác',64805,64806,0],
+    ['Đồ họa nhẹ','GraphicsQuality','Light',1],
+    ['Thời tiết','WeatherPrefs','Level',0],
+    ['Chớp sáng','WeatherPrefs','Flash',0],
+    ['Ngày đêm','WorldLighting','Enabled',0],
+    ['Đêm sáng hơn','WorldLighting','BrightNights',0],
+    ['Cây, nước chuyển động','HomeSceneryFx','Motion',0],
+    ['Hiện FPS','PerfOverlay','Enabled',0],
+    ['Chữ chạy hội thoại','DialogueTypingPref','On',0],
+    ['Tên trên đầu (ẩn)','WorldView','NamesHidden',1],
+    ['Số sát thương','WorldView','DamageNumbers',0],
+    ['Thu phóng','WorldZoom','Enabled',0],
+    ['Rung màn hình','ScreenShake','Enabled',0],
+    ['Camera đột phá','BreakthroughShow','Camera',0],
+    ['Con trỏ kiếm','SwordCursor','Enabled',0],
+    ['Chiêu người khác (ẩn)','WorldView','OthersFxHidden',1],
+    ['Chiêu của mình (ẩn)','WorldView','OwnFxHidden',1],
+    ['Pháp bảo người khác (ẩn)','PhapBaoShow','HideOthers',1],
+    ['Pháp bảo của mình (ẩn)','PhapBaoShow','HideOwn',1],
+    ['Đột phá người khác','BreakthroughShow','Others',0],
   ];
   const sessionOptions = [
-    ['Người chơi khác',37138,37139,4], ['Động phủ người khác (ẩn)',37128,37129,1],
-    ['Tab Dị tượng Trúc Cơ (ẩn)',34426,34427,1], ['Tự đánh',37099,37100,0],
-    ['Tự tụ lực chiêu',37111,37112,1], ['Liên tục',37101,37102,0], ['Đứng yên',37103,37104,0],
-    ['Săn quái',37105,37106,0], ['Tránh boss',37107,37108,0], ['Tránh tinh anh',37109,37110,0],
-    ['Hồi sinh lực',37120,37121,1], ['Ngưỡng sinh lực',37122,37123,50],
-    ['Hồi linh lực',37124,37125,1], ['Ngưỡng linh lực',37126,37127,20], ['Tự hồi sinh',33180,33181,1],
-    ['Tự bế quan khi thoát',33189,33190,1],
+    ['Người chơi khác','GameSession','OtherPlayersLevel',4],
+    ['Động phủ người khác (ẩn)','GameSession','HideOthersHomes',1],
+    ['Tab Dị tượng Trúc Cơ (ẩn)','GameSession','HideTrucCoTab',1],
+    ['Tự đánh','GameSession','AutoAttack',0],
+    ['Tự tụ lực chiêu','GameSession','AutoCharge',1],
+    ['Liên tục','GameSession','AutoMode',0],
+    ['Đứng yên','GameSession','AutoStand',0],
+    ['Săn quái','GameSession','AutoHunt',0],
+    ['Tránh boss','GameSession','AutoAvoidBoss',0],
+    ['Tránh tinh anh','GameSession','AutoAvoidElite',0],
+    ['Hồi sinh lực','GameSession','AutoHp',1],
+    ['Ngưỡng sinh lực','GameSession','AutoHpBelow',50],
+    ['Hồi linh lực','GameSession','AutoMp',1],
+    ['Ngưỡng linh lực','GameSession','AutoMpBelow',20],
+    ['Tự hồi sinh','GameSession','AutoRevive',1],
+    ['Tự bế quan khi thoát','GameSession','AutoSeclusion',1],
   ];
-  function checkOptions(options,read,write){
-    for(const [label,get,set,target] of options){
+
+  const sessionMethods={
+    delay:['get_AutoReviveDelay'],setDelay:['set_AutoReviveDelay','value'],
+    pill:['AutoPill','health'],setPill:['SetAutoPill','health','itemId'],
+    pathOn:['get_AutoPathOn'],setQuestPath:['set_QuestAutoPath','value']
+  };
+  const optionTypes=new Map([['GameSession',sessionMethods]]);
+  for(const [,type,property] of [...globalOptions,...sessionOptions]){
+    if(!optionTypes.has(type))optionTypes.set(type,{});
+    const methods=optionTypes.get(type),key=type+'.'+property;
+    methods[key]=['get_'+property];
+    methods[key+'.set']=['set_'+property,'value'];
+  }
+  const specs=[
+    ['Emberfall.Boot.dll','Emberfall.Boot','EmberfallApp',{}, {appSession:'session'}],
+    ['Emberfall.State.dll','Emberfall.State','GameState',{},
+      {account:'Account',character:'Player',worldPhase:'Phase'}],
+    ['Emberfall.State.dll','Emberfall.State','PlayerState',{}, {id:'Id'}]
+  ];
+  for(const [type,methods] of optionTypes){
+    const ns=type==='GameSession'?'Emberfall.State':type==='PerfOverlay'?'Emberfall.UI':'Emberfall.World';
+    specs.push([ns+'.dll',ns,type,methods,type==='GameSession'?{save:'<State>k__BackingField'}:{}]);
+  }
+  const bind=bhlCreateGameBinding(specs);
+  function checkOptions(options,slots,read,write){
+    for(const [label,type,property,target] of options){
+      const key=type+'.'+property,get=slots[key],set=slots[key+'.set'];
       if(read(get)===target)continue;
       write(set,target);
       if(read(get)!==target)throw Error('Game chưa xác nhận: '+label);
@@ -36,32 +73,40 @@ globalThis.BhlCharacterPreset = (() => {
   }
 
   function apply(module, account) {
+    const binding=bind(module);
+    if(!binding)throw Error('Không nhận diện được các cài đặt của client đang chạy.');
+    const {slots,offsets:layout}=binding;
     const word=(address)=>{
       const heap=module.HEAPU32;
       if(!Number.isSafeInteger(address)||address<8||(address%4)||address+4>heap.byteLength)
         throw Error('Địa chỉ cài đặt nhân vật không hợp lệ.');
       return heap[address/4];
     };
-    const app=BhlGameRuntime.findApp(module);
+    const app=BhlGameRuntime.findApp(module,slots);
     const stack=module.asm;
     if(!app)return null;
     const session=word(app+layout.appSession);
     if(!session)return null;
-    if(word(session)!==word(layout.sessionClass))throw Error('Kiểu GameSession đã thay đổi.');
+    // wasm32 Il2CppClass stores name and namespace after image and gc_desc.
+    const klass=word(session);
+    const matches=(ptr,text)=>ptr>0&&ptr+text.length<module.HEAPU8.length&&
+      [...text].every((c,i)=>module.HEAPU8[ptr+i]===c.charCodeAt(0))&&module.HEAPU8[ptr+text.length]===0;
+    if(!klass||!matches(word(klass+8),'GameSession')||!matches(word(klass+12),'Emberfall.State'))
+      throw Error('Kiểu GameSession đã thay đổi.');
     const save=word(session+layout.save);
     if(!save||word(save+layout.worldPhase)!==2)return null;
     const character=word(save+layout.character), namePtr=word(save+layout.account);
     if(!character||!namePtr)return null;
-    const length=word(namePtr+layout.stringLength);
-    if(length!==account.length||namePtr+layout.stringData+2*length>module.HEAPU8.byteLength)return null;
-    const actual=String.fromCharCode(...module.HEAPU16.subarray((namePtr+layout.stringData)/2,(namePtr+layout.stringData)/2+length));
+    const length=word(namePtr+8);
+    if(length!==account.length||namePtr+12+2*length>module.HEAPU8.byteLength)return null;
+    const actual=String.fromCharCode(...module.HEAPU16.subarray((namePtr+12)/2,(namePtr+12)/2+length));
     if(actual.toLowerCase()!==account.toLowerCase())return null;
     const id=word(character+layout.id);
     if(!id||id>0x7fffffff)return null;
 
-    checkOptions(globalOptions, get=>module.dynCall_ii(get,0),
+    checkOptions(globalOptions,slots, get=>module.dynCall_ii(get,0),
       (set,value)=>module.dynCall_vii(set,value,0));
-    checkOptions(sessionOptions, get=>module.dynCall_iii(get,session,0),
+    checkOptions(sessionOptions,slots, get=>module.dynCall_iii(get,session,0),
       (set,value)=>module.dynCall_viii(set,session,value,0));
     if(module.dynCall_iii(slots.pathOn,session,0)){
       // QuestAutoPath takes Nullable<bool>. Its constructor stores hasValue and value as two bytes.
@@ -81,29 +126,23 @@ globalThis.BhlCharacterPreset = (() => {
         throw Error('Game chưa nhận lựa chọn đan tự động.');
     }
     if(delay()!==5||pill(1)!==0||pill(0)!==0)throw Error('Nhân vật chưa xác nhận cài đặt hồi phục.');
-    return {save,character,id,saveAddress:session+layout.save};
+    return {module,layout,save,character,id,saveAddress:session+layout.save};
   }
 
   function install(account){
     if(location.origin!=='https://bathoangluc.online'||location.pathname!=='/play/'||!/^[a-z0-9_]{3,20}$/i.test(account))return;
-    let previous=null,seenBuild=false;
+    let previous=null;
     const notify=status=>window.chrome?.webview?.postMessage('BHL_PRESET|'+status);
     const timer=setInterval(()=>{
       try{
-        if(!seenBuild){
-          const found=BhlBuilds.documentBuild(document);
-          if(!found)return;
-          if(found!==build){clearInterval(timer);return;}
-          seenBuild=true;
-        }
         if(!performance.getEntriesByName('ef:world').length)return;
         const module=window.efUnity?.Module;
         if(!module)return;
         // The saved record can change when returning to character selection.
-        if(previous && module.HEAPU32[previous.saveAddress/4]===previous.save &&
-           module.HEAPU32[(previous.save+layout.worldPhase)/4]===2 &&
-           module.HEAPU32[(previous.save+layout.character)/4]===previous.character &&
-           module.HEAPU32[(previous.character+layout.id)/4]===previous.id)return;
+        if(previous?.module===module && module.HEAPU32[previous.saveAddress/4]===previous.save &&
+           module.HEAPU32[(previous.save+previous.layout.worldPhase)/4]===2 &&
+           module.HEAPU32[(previous.save+previous.layout.character)/4]===previous.character &&
+           module.HEAPU32[(previous.character+previous.layout.id)/4]===previous.id)return;
         previous=apply(module,account);
         if(!previous)return;
         notify('OK');
@@ -113,5 +152,5 @@ globalThis.BhlCharacterPreset = (() => {
     },1800);
     window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
   }
-  return Object.freeze({apply,install});
+  return Object.freeze({apply,install,bind});
 })();
