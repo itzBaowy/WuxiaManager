@@ -32,7 +32,7 @@ Máy phát triển: Visual Studio 2022 Build Tools, C++ desktop x64, Windows SDK
 
 ```powershell
 # Trong thư mục project đã sửa mã nguồn, dùng phiên bản mới chưa từng phát hành:
-.\tools\Publish-Release.ps1 -Version 1.11.11
+.\tools\Publish-Release.ps1 -Version 1.11.12
 ```
 
 Lệnh đổi version, build, chạy kiểm tra native, ký bản cập nhật, tạo ZIP và tải lên một draft Release; chỉ công bố sau khi đủ bốn asset. Cần giữ nguyên khóa ký đã dùng cho launcher đầu tiên. Không tạo khóa mới mỗi lần build. Mã nguồn được commit/push riêng bằng Git; lệnh phát hành chỉ tải binary/assets, không tự commit các sửa đổi của bạn.
@@ -67,7 +67,7 @@ Nút **Bật** trong mục Tiết kiệm pin của ảnh là thao tác mở ch�
 
 ## Chế độ treo
 
-Chọn chế độ ở thanh công cụ. Manager áp dụng cho các phiên đang mở và các card mở sau đó. Bên cạnh tên card, FPS là số khung Unity được phép vẽ mỗi giây trong khoảng đo ít nhất hai giây. Khi vừa vào game, card hiện “chờ FPS”. Nếu build chưa được hỗ trợ, card báo rõ.
+Chọn chế độ ở thanh công cụ. Manager áp dụng cho các phiên đang mở và các card mở sau đó. Bên cạnh tên card, FPS là số khung Unity được phép vẽ mỗi giây trong khoảng đo ít nhất hai giây. Card hiện “chờ FPS” cho tới khi đo được nhịp. Từ **1.11.11**, tất cả chế độ FPS và VPS dùng vòng lặp Unity và ngữ cảnh WebGL của phiên đang mở, kể cả sau khi game đổi mã build.
 
 - **Treo ≤10 FPS / ≤15 FPS** giới hạn cả cập nhật và hình ảnh, kể cả khi thao tác.
 - **VPS · Hình 1 FPS** vẽ khoảng một lần mỗi giây khi treo và giữ nhịp xử lý game. **VPS · Ẩn hình khi treo** vẽ khi có thao tác.
@@ -77,6 +77,6 @@ Chọn chế độ ở thanh công cụ. Manager áp dụng cho các phiên đan
 
 Từ **1.11.9**, mỗi lần bấm **Đổi khu tất cả**, Manager chuyển số khu đến hàm chọn khu của game trên từng card. Các lượt bấm liên tiếp được xử lý theo thứ tự. Manager tra số khu trong danh sách của chính game và gọi cùng hàm mà biểu tượng khu trên HUD sử dụng. Game xử lý thời gian hồi, giao chiến và các điều kiện khác. **Đã chuyển lựa chọn cho game** xác nhận lời gọi đã hoàn tất. Chức năng này không dùng OCR hay bộ đếm hồi riêng.
 
-Từ **1.11.10**, chức năng đổi khu tự tra hàm và trường dữ liệu trong client đang chạy. Khi game cập nhật nhưng giữ giao diện chọn khu tương thích, nút tiếp tục hoạt động dù mã build và vị trí hàm thay đổi. Manager tra một lần cho mỗi phiên và dùng lại kết quả. Nếu game thay cấu trúc khiến Manager không nhận diện được hàm, card sẽ báo lý do. Bản 1.11.5 hỗ trợ giới hạn FPS và giảm vẽ WebGL trên build `93e26b68c056`. Xem [kết quả kiểm thử](VERIFICATION.md).
+Từ **1.11.10**, chức năng đổi khu tự tra hàm và trường dữ liệu trong client đang chạy. Khi game cập nhật nhưng giữ giao diện chọn khu tương thích, nút tiếp tục hoạt động dù mã build và vị trí hàm thay đổi. Manager tra một lần cho mỗi phiên và dùng lại kết quả. Nếu game thay cấu trúc khiến Manager không nhận diện được hàm, card sẽ báo lý do. Xem [kết quả kiểm thử](VERIFICATION.md).
 
 Tài liệu API được dùng: [WinHTTP redirect/TLS options](https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags), [BCryptVerifySignature](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptverifysignature), [GitHub Releases API](https://docs.github.com/en/rest/releases/releases).

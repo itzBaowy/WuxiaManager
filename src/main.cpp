@@ -247,7 +247,7 @@ struct App {
         if(!graphicsSmokeReport.empty()) {
             std::ofstream report(graphicsSmokeReport,std::ios::binary);
             auto escaped=bhl::JsString(message);std::string ascii;for(wchar_t c:escaped)ascii+=static_cast<char>(c);
-            report << "{\"version\":\"1.11.10\",\"passed\":" << (pass?"true":"false")
+            report << "{\"version\":\"1.11.11\",\"passed\":" << (pass?"true":"false")
                 << ",\"graphicsDefaultsApplied\":" << (graphicsApplied?"true":"false")
                 << ",\"browserMuted\":" << (BrowserMuted()?"true":"false") << ",\"message\":" << ascii << "}\n";
             report.close();PostMessageW(window,WM_CLOSE,0,0);return;
@@ -493,7 +493,7 @@ struct App {
     }
     void WriteHostSmoke(bool passed) {
         std::ofstream report(hostSmokeReport,std::ios::binary);
-        report << "{\"version\":\"1.11.10\",\"passed\":" << (passed?"true":"false")
+        report << "{\"version\":\"1.11.11\",\"passed\":" << (passed?"true":"false")
             << ",\"allWebViewsMuted\":" << (passed?"true":"false")
             << ",\"embeddedGames\":2,\"distinctProcesses\":" << (gameProcesses.size()==2&&gameProcesses[0].processId!=gameProcesses[1].processId?"true":"false")
             << ",\"browserContextsRan\":" << (hostSmokeStage>0?"true":"false")
@@ -1012,7 +1012,7 @@ struct App {
                                 Resize(); StartGame();
                             }
                         } else {
-                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.10</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
+                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.11</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
                             EnableWindow(open, TRUE);
                             Status(readOnly ? L"Kho đang ở chế độ chỉ đọc. Có thể nhập thông tin để điền form." : L"Sẵn sàng. Lưu card chỉ lưu trên máy; mở đăng ký sẽ điền form trên website."); Resize();
                         }
@@ -1131,7 +1131,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
             const int rate=static_cast<int>(LOWORD(l))-2;
             if(mode!=app->ecoMode||rate>1000) return 0;
             for(auto& g:app->gameProcesses)if(g.active&&g.panel==reinterpret_cast<HWND>(w)){
-                auto label=!mode?L"":rate==-2?L" · build chưa hỗ trợ":rate<0?L" · chờ FPS":L" · "+std::to_wstring(rate)+L" FPS";
+                auto label=!mode?L"":rate<0?L" · chờ FPS":L" · "+std::to_wstring(rate)+L" FPS";
                 if(g.ecoRate!=label){g.ecoRate=label;app->RefreshGameLabel(g);}break;
             }
             return 0;
@@ -1260,7 +1260,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = className.c_str();
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION); wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
             RegisterClassExW(&wc);
-            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.10";
+            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.11";
             RECT hostBounds{};if(app.hostWindow)GetClientRect(app.hostWindow,&hostBounds);
             DWORD style=app.hostWindow ? WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(0,wc.lpszClassName,windowTitle.c_str(),style,

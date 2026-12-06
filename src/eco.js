@@ -47,8 +47,7 @@ globalThis.createBhlEco = function createBhlEco(options) {
   }
   function sync(){
     if(disposed)return;
-    const ready=!!options.ready(),allowed=!vps()||options.renderReady?.()!==false;
-    const next=ready&&mode&&allowed?options.module():null;
+    const next=mode&&options.ready()?options.module()||null:null;
     if(module!==next){
       detach();module=next;
       if(module){
@@ -73,7 +72,7 @@ globalThis.createBhlEco = function createBhlEco(options) {
         module.preMainLoop=hook;module.postMainLoop=postHook;
       }
     }
-    if(module&&vps()&&options.renderReady?.()!==false)attachGl();else restoreGl();
+    if(module&&vps())attachGl();else restoreGl();
     memory(!!module&&mode!==0&&!boosted());
   }
   function setMode(value){
@@ -95,7 +94,7 @@ globalThis.createBhlEco = function createBhlEco(options) {
       canvasWidth:observed?.canvas?.width??0,canvasHeight:observed?.canvas?.height??0,
       heapBytes:observed?.HEAPU8?.buffer?.byteLength??0,renderer,glVersion:version};
   }
-  let sampleMode=-1, sampleStart=0, sampleFrames=0;
+  let sampleMode=-1, sampleStart=0, sampleFrames=0, sampleAttempts=0;
   function sampleRate(){
     const time=now();
     if(!mode||!module||(vps()&&!renderReady)){
@@ -103,12 +102,12 @@ globalThis.createBhlEco = function createBhlEco(options) {
       return {mode,rate:-1};
     }
     if(sampleMode!==mode){
-      sampleMode=mode;sampleStart=time;sampleFrames=renderFrames;
+      sampleMode=mode;sampleStart=time;sampleFrames=renderFrames;sampleAttempts=attempted;
       return {mode,rate:-1};
     }
     if(time-sampleStart<2000)return null;
-    const rate=Math.round((renderFrames-sampleFrames)*1000/(time-sampleStart));
-    sampleStart=time;sampleFrames=renderFrames;
+    const rate=sampleAttempts===attempted?-1:Math.round((renderFrames-sampleFrames)*1000/(time-sampleStart));
+    sampleStart=time;sampleFrames=renderFrames;sampleAttempts=attempted;
     return {mode,rate};
   }
   function dispose(){detach();memory(false);disposed=true;}
@@ -117,11 +116,7 @@ globalThis.createBhlEco = function createBhlEco(options) {
 if(typeof window!=='undefined'&&!globalThis.BhlEco){
   const correctWorld=()=>location.origin==='https://bathoangluc.online'&&location.pathname==='/play/'&&
     performance.getEntriesByName('ef:world').length>0;
-  let documentBuild;
-  const build=()=>documentBuild ||= globalThis.BhlBuilds?.documentBuild(document);
-  const ready=()=>correctWorld()&&globalThis.BhlBuilds?.supports('eco',build());
-  globalThis.BhlEco=createBhlEco({ready,module:()=>window.efUnity?.Module||null,
-    renderReady:()=>globalThis.BhlBuilds?.supports('renderEco',build()),
+  globalThis.BhlEco=createBhlEco({ready:correctWorld,module:()=>window.efUnity?.Module||null,
     memory:low=>window.chrome?.webview?.postMessage('BHL_ECO|'+(low?'LOW':'NORMAL'))});
   BhlEco.setMode(globalThis.__bhlEcoInitial||0);
   let lastReport='';
@@ -130,8 +125,7 @@ if(typeof window!=='undefined'&&!globalThis.BhlEco){
     if(location.origin!=='https://bathoangluc.online'||location.pathname!=='/play/')return;
     const sample=BhlEco.sampleRate();
     if(!sample)return;
-    let rate=sample.rate;
-    if(rate<0&&sample.mode&&correctWorld()&&build()&&(!ready()||([1,2,3].includes(sample.mode)&&!BhlBuilds.supports('renderEco',build()))))rate=-2;
+    const rate=sample.rate;
     const message='BHL_FPS|'+sample.mode+'|'+rate;
     if(message!==lastReport||rate>=0){
       window.chrome?.webview?.postMessage(message);

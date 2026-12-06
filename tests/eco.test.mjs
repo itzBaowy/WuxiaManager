@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-const source=await readFile(new URL('../src/builds.js',import.meta.url),'utf8')+'\n'+await readFile(new URL('../src/eco.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../src/eco.js',import.meta.url),'utf8');
 function setup(){
  const ctx=vm.createContext({});vm.runInContext(source,ctx);
  let time=0,ready=true,calls=0,answer;const memory=[];
@@ -43,7 +43,7 @@ function drawing(){
  const ctx=vm.createContext({});vm.runInContext(source,ctx);
  const gl={drawArrays(){assert.equal(this,gl);++draw;return 17;},drawElements(){++draw;},clear(){++clear;}};
  const original=gl.drawArrays,mod={ctx:gl,devicePixelRatio:.75,preMainLoop(){++pre;},postMainLoop(){++post;}};
- const eco=ctx.createBhlEco({now:()=>time,ready:()=>true,module:()=>mod,renderReady:()=>true});
+ const eco=ctx.createBhlEco({now:()=>time,ready:()=>true,module:()=>mod});
  const tick=t=>{time=t;eco.sync();if(mod.preMainLoop()!==false){gl.clear(1);gl.drawArrays(1,2,3);mod.postMainLoop();}};
  return {eco,mod,gl,original,tick,clock:t=>time=t,counts:()=>({pre,post,draw,clear})};
 }
@@ -74,22 +74,29 @@ test('VPS Max explicitly caps updates at30, renders on demand, and preserves vie
  s.eco.interact();for(let n=180;n<240;n++)s.tick(n*1000/60);
  assert.equal(s.counts().post,120);assert.equal(s.counts().draw,31);
 });
-test('VPS render gate respects later ownership and unverified render capabilities',()=>{
+test('releases its own WebGL wrappers and keeps later owners intact',()=>{
  const s=drawing();s.eco.setMode(1);const other=()=>21;s.gl.drawArrays=other;
  s.eco.dispose();assert.equal(s.gl.drawArrays,other);assert.equal(s.mod.devicePixelRatio,.75);
- const ctx=vm.createContext({});vm.runInContext(source,ctx);const mod={preMainLoop:()=>{}};
- const original=mod.preMainLoop,eco=ctx.createBhlEco({now:()=>0,ready:()=>true,module:()=>mod,renderReady:()=>false});
- eco.setMode(1);assert.equal(mod.preMainLoop,original);assert.equal(eco.stats().attached,false);
 });
-test('page integration requires the exact origin/build/world before attaching to Unity',()=>{
- let clock=0;const handlers={};const mod={preMainLoop:()=>{}};const original=mod.preMainLoop;
- const ctx=vm.createContext({location:{origin:'https://bathoangluc.online',pathname:'/play/'},
- document:{scripts:[{textContent:'var build = "93e26b68c056";'}]},performance:{now:()=>clock,getEntriesByName:()=>[]},
- setInterval:()=>1,clearInterval:()=>{},__bhlEcoInitial:10});
- ctx.window=ctx;ctx.efUnity={Module:mod};ctx.addEventListener=(n,f)=>handlers[n]=f;
- vm.runInContext(source,ctx);assert.equal(mod.preMainLoop,original);
- ctx.performance.getEntriesByName=()=>[{}];ctx.BhlEco.sync();assert.notEqual(mod.preMainLoop,original);
- ctx.location.origin='https://example.com';ctx.BhlEco.sync();assert.equal(mod.preMainLoop,original);
+test('VPS Max caps updates while waiting for WebGL and attaches when it becomes available',()=>{
+ const s=setup();s.eco.setMode(3);
+ for(let i=0;i<60;i++){s.clock(i*1000/60);s.mod.preMainLoop();}
+ assert.equal(s.eco.stats().executed,30);assert.equal(s.eco.stats().renderHooked,false);
+ s.mod.ctx={drawArrays(){},drawElements(){}};s.eco.sync();assert.equal(s.eco.stats().renderHooked,true);
+});
+test('all modes attach in-world without a build registry and restore on leaving the game',()=>{
+ for(const mode of [1,2,3,10,15])for(const scripts of [[],[{textContent:'var build="ffffffffffff";'}]]){
+  const mod={preMainLoop(){},ctx:{drawArrays(){},drawElements(){}}};
+  const original=mod.preMainLoop;
+  const ctx=vm.createContext({location:{origin:'https://bathoangluc.online',pathname:'/play/'},
+    document:{scripts},performance:{now:()=>0,getEntriesByName:()=>[]},
+    setInterval:()=>1,clearInterval:()=>{},__bhlEcoInitial:mode});
+  ctx.window=ctx;ctx.efUnity={Module:mod};ctx.addEventListener=()=>{};
+  vm.runInContext(source,ctx);assert.equal(mod.preMainLoop,original);
+  ctx.performance.getEntriesByName=()=>[{}];ctx.BhlEco.sync();assert.notEqual(mod.preMainLoop,original);
+  assert.equal(ctx.BhlEco.stats().renderHooked,[1,2,3].includes(mode));
+  ctx.location.origin='https://example.com';ctx.BhlEco.sync();assert.equal(mod.preMainLoop,original);
+ }
 });
 test('card FPS counts eligible render frames across mode changes',()=>{
  const s=drawing();s.eco.setMode(1);

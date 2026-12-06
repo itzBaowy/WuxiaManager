@@ -1,24 +1,23 @@
-# Kiểm chứng 1.11.10
+# Kiểm chứng 1.11.11
 
-## Tương thích đổi khu qua hai build
+## Giới hạn FPS và giảm vẽ
 
-Ngày 07/12/2026, trang game phục vụ build f9f41f6c515c. Manager tra mục nhập phương thức theo assembly, lớp, tên và tham số trong metadata IL2CPP v39, đối chiếu số tham số của hàm trong bảng WebAssembly và lấy vị trí các trường từ dữ liệu đăng ký kiểu. Phép tra không dùng mã build. Nút vẫn đi qua hàm KhuPicker.Clicked của game.
+Manager bật chế độ đã chọn sau khi có dấu hiệu vào thế giới của game. Các chế độ FPS và VPS dùng vòng lặp của Unity. Chế độ giảm vẽ gắn vào các hàm vẽ có sẵn khi Unity tạo ngữ cảnh WebGL. Đã thử mã build lạ, thiếu khai báo build, ngữ cảnh WebGL xuất hiện muộn và khôi phục hàm ban đầu khi tắt tối ưu.
 
-| Build | SHA-256 của Web.wasm | Vị trí ToggleKhuPicker | Vị trí Clicked |
-| --- | --- | ---: | ---: |
-| 93e26b68c056 | D7766636E5CD87B5581088B1212A668587E98C09ED3A93E49FD4F86D1DCD3183 | 49805 | 50617 |
-| f9f41f6c515c | 702F21809008F7552E8A0EECBB46EB491D989D41DE015B80E705A5AD04941D93 | 50011 | 50823 |
+## Phép đo trên client game
 
-Tái lập ngoại tuyến bằng lệnh dưới với hai tệp thuộc cùng một build. Bài kiểm tra nạp WASM gốc, đặt bản metadata của game vào bộ nhớ, tra bảng hàm, xác nhận kết quả được lưu theo phiên và xác nhận lỗi khi thiếu metadata.
+Ngày 07/12/2026, client công khai phục vụ build f9f41f6c515c. Dùng cửa sổ Chrome headless với profile mới và SwiftShader. Tại màn hình đăng nhập, gọi bộ điều khiển FPS của Manager với điều kiện sẵn sàng được bật riêng cho phép đo. Mỗi chế độ ổn định 1,5 giây trước khi lấy mẫu khoảng 4,8 giây. Số liệu dưới đây là số khung Unity được phép vẽ và số lượt vòng lặp thực thi trên giây. Chưa đo trong trận hoặc trên sáu tài khoản.
 
-~~~powershell
-node tools/check-area-binding.mjs Web.wasm global-metadata.dat
-~~~
+| Chế độ | Nhịp cập nhật/giây | Khung được phép vẽ/giây |
+| --- | ---: | ---: |
+| Treo ≤10 FPS | 9,35 | 9,35 |
+| Treo ≤15 FPS | 14,13 | 14,13 |
+| VPS · Hình 1 FPS | 58,71 | 1,04 |
+| VPS · Ẩn hình khi treo | 57,89 | 0 |
+| VPS Max | 29,15 | 0 |
 
-## Kiểm tra trên trang game
+Sau phép đo, hai hàm vòng lặp được phục hồi về đúng tham chiếu ban đầu.
 
-Trong Chrome với profile mới, mở /play/ của game và đợi Unity khởi tạo. Trên chính bộ nhớ của phiên này, Manager tìm được Clicked ở vị trí 50823 và tìm được đối tượng EmberfallApp bằng các hàm vừa tra. Lượt kiểm tra thực hiện trước khi đăng nhập. Chưa kiểm thử chuyển khu của nhân vật thật trên máy chủ ở bản phát hành này.
+## Build và kiểm thử
 
-## Kiểm tra Manager
-
-Build MSVC x64 thành công. ManagerTests đạt 10/10, AreaTests đạt, UpdaterTests đạt 33/33 và JavaScript đạt 50/50. Hai WebView2 mô phỏng trong bài --area-smoke đều nhận hai lượt chọn theo thứ tự. Các bài JS kiểm tra mã build lạ, thiếu bộ đọc mã build, cấu trúc không tương thích và việc game từ chối yêu cầu. Xem [kiểm chứng 1.11.9](docs/verification-1.11.9.md).
+Build MSVC x64 thành công. JavaScript đạt 51/51, ManagerTests đạt 10/10, AreaTests đạt, UpdaterTests đạt 33/33. Xem [kiểm chứng 1.11.10](docs/verification-1.11.10.md).
