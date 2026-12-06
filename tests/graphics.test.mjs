@@ -67,3 +67,22 @@ test('both verified game builds pass the compatibility check before opening stor
     await assert.rejects(gfx.apply(),/REACHED_VERIFIED_STORAGE/);
   }
 });
+test('full login preset writes typed display and auto options only for this account',()=>{
+ const str=(name,text)=>({name,key:new TextEncoder().encode(name),value:new TextEncoder().encode(text),type:text.length});
+ const base=[...gfx.decode(baseline),str('ui.chon_nv.last.alpha','17'),str('acc.alpha.opt.autorevivesec.9','300'),
+   str('acc.beta.opt.autohpat','80'),str('acc.alpha.opt.pillq17','55')];
+ const before=gfx.encode(base);
+ const alpha=gfx.settingsFor('alpha',base);
+ const first=gfx.applyValues(base,alpha), rows=gfx.decode(first);
+ for(const [name,value] of Object.entries({...alpha})){
+   const r=rows.find(x=>x.name===name);assert.equal(r.type===254?integer(r):new TextDecoder().decode(r.value),value);
+ }
+ assert.equal(alpha['acc.alpha.opt.autorevivesec.17'],'5');assert.equal(alpha['acc.alpha.opt.autorevivesec.9'],'5');
+ assert.equal(alpha['acc.alpha.opt.autorevivesec.1'],undefined);
+ assert.equal(alpha['acc.alpha.opt.hidetrucco'],'1');assert.equal(alpha['acc.alpha.opt.maptab'],undefined);
+ assert.equal(alpha['acc.beta.opt.autohpat'],undefined);assert.equal(alpha['acc.alpha.opt.pillq17'],undefined);
+ assert.deepEqual(rows.find(r=>r.name==='acc.beta.opt.autohpat').value,base.at(-2).value);
+ assert.deepEqual(rows.find(r=>r.name==='acc.alpha.opt.pillq17').value,base.at(-1).value);
+ assert.deepEqual(gfx.encode(base),before);assert.deepEqual(gfx.applyValues(rows,gfx.settingsFor('alpha',rows)),first);
+ const beta=gfx.settingsFor('beta',[]);assert.equal(beta['acc.beta.opt.autohpat'],'50');assert.equal(beta['acc.alpha.opt.autohpat'],undefined);
+});

@@ -32,7 +32,7 @@ Máy phát triển: Visual Studio 2022 Build Tools, C++ desktop x64, Windows SDK
 
 ```powershell
 # Trong thư mục project đã sửa mã nguồn, dùng phiên bản mới chưa từng phát hành:
-.\tools\Publish-Release.ps1 -Version 1.11.6
+.\tools\Publish-Release.ps1 -Version 1.11.7
 ```
 
 Lệnh đổi version, build, chạy kiểm tra native, ký bản cập nhật, tạo ZIP và tải lên một draft Release; chỉ công bố sau khi đủ bốn asset. Cần giữ nguyên khóa ký đã dùng cho launcher đầu tiên. Không tạo khóa mới mỗi lần build. Mã nguồn được commit/push riêng bằng Git; lệnh phát hành chỉ tải binary/assets, không tự commit các sửa đổi của bạn.
@@ -55,6 +55,16 @@ Nguồn cập nhật: `https://github.com/itzBaowy/WuxiaManager/releases/latest/
 
 Khóa công khai được nhúng trong launcher (`src/launcher-public-key.blob`). HTTPS giữ xác minh chứng chỉ mặc định; không gửi cookie hay thông tin đăng nhập Windows. Chỉ test harness riêng cho phép HTTP tại `127.0.0.1`. Lưu phiên bản mới trong thư mục riêng, chuyển `current.txt` bằng thao tác đổi tên nguyên tử; không ghi đè EXE đang chạy. Không tự thay thế launcher: nếu sau này đổi giao thức/khóa tin cậy, cần phát hành bộ launcher mới một lần.
 
+## Cài đặt khi vào nhân vật
+
+Từ 1.11.6, trên game build `93e26b68c056`, Manager ghi cài đặt vào profile của card trước khi tải game. Khi vào nhân vật, Manager đối chiếu tài khoản và đọc lại các tùy chọn trong game. Bạn có thể điều chỉnh để chơi trong phiên hiện tại. Preset được áp dụng lại ở lần vào sau.
+
+- **Hiển thị** ẩn người chơi khác, tên trên đầu, số sát thương, chữ chạy hội thoại, tab Dị tượng Trúc Cơ, hiệu ứng, pháp bảo, động phủ người khác và con trỏ kiếm. Tắt thu phóng, rung màn hình và camera đột phá.
+- **Đồ họa** bật đồ họa nhẹ, tắt thời tiết, giảm chớp sáng. Tắt ngày đêm, đêm sáng hơn, chuyển động cây nước và chỉ số FPS trong game.
+- **Tự động** tắt tự đánh, bật tự tụ lực chiêu, chọn Liên tục và Đuổi theo. Tắt tránh boss và tinh anh. Bật hồi sinh lực ở 50%, hồi linh lực ở 20%, ưu tiên đan Tự động cho cả hai. Bật hồi sinh sau 5 giây và tự bế quan khi thoát. Game yêu cầu có động phủ để bế quan. Tắt tự tìm đường.
+
+Nút **Bật** trong mục Tiết kiệm pin của ảnh là thao tác mở chế độ treo của game. Preset giữ nút ở trạng thái đó. Bấm **Esc** để xem ba trang cài đặt.
+
 ## Chế độ treo
 
 Chọn chế độ ở thanh công cụ. Manager áp dụng cho các phiên đang mở và các card mở sau đó. Bên cạnh tên card, FPS là số khung Unity được phép vẽ mỗi giây trong khoảng đo ít nhất hai giây. Khi vừa vào game, card hiện “chờ FPS”. Nếu build chưa được hỗ trợ, card báo rõ.
@@ -67,6 +77,6 @@ Chọn chế độ ở thanh công cụ. Manager áp dụng cho các phiên đan
 
 Bản **1.11.4** bỏ chặn mã build cho **Đổi khu tất cả**. Game thay hash hoặc bỏ/đổi định dạng khai báo build sẽ không buộc cập nhật Manager chỉ để mở nút đổi khu. Giữ request cũ, kiểm tra đúng trang game, nhân vật đã vào thế giới, canvas hợp lệ, một WebSocket đang kết nối và cooldown. Chỉ báo thành công sau khi đọc được khu đích ổn định trên HUD. Combat và các điều kiện server vẫn áp dụng. Xem [cơ chế đổi khu không khóa build](docs/area-without-build-gate.md) và [đối chiếu mã build 93e26b68c056](docs/area-93e26b68c056.md).
 
-Không tự kết luận mọi build tương lai có cùng protocol. Nếu server đổi protocol hoặc HUD, báo lỗi/chưa xác nhận theo kết quả hiện tại; không báo thành công chỉ vì đã gửi request. Chưa hoàn tất kiểm thử đổi khu thật trên 001/002 ở build game mới do người dùng yêu cầu dừng điều khiển giao diện. Preset cài đặt theo ảnh đang làm riêng, chưa có trong bản này. Bản 1.11.5 hỗ trợ giới hạn FPS và giảm vẽ WebGL trên build `93e26b68c056`. Chưa đo lại tải hoặc kiểm thử trên VPS.
+Không tự kết luận mọi build tương lai có cùng protocol. Nếu server đổi protocol hoặc HUD, báo lỗi/chưa xác nhận theo kết quả hiện tại; không báo thành công chỉ vì đã gửi request. Chưa hoàn tất kiểm thử đổi khu thật trên 001/002 ở build game mới do người dùng yêu cầu dừng điều khiển giao diện. Bản 1.11.5 hỗ trợ giới hạn FPS và giảm vẽ WebGL trên build `93e26b68c056`. Chưa đo lại tải hoặc kiểm thử trên VPS.
 
 Tài liệu API được dùng: [WinHTTP redirect/TLS options](https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags), [BCryptVerifySignature](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptverifysignature), [GitHub Releases API](https://docs.github.com/en/rest/releases/releases).

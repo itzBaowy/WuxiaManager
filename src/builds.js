@@ -2,7 +2,8 @@
 globalThis.BhlBuilds = (() => {
   const current='93e26b68c056';
   const verified=Object.freeze({
-    graphics:Object.freeze(['6498aff26632','4efa55dc6779']),
+    graphics:Object.freeze(['6498aff26632','4efa55dc6779','93e26b68c056']),
+    accountPreset:Object.freeze(['93e26b68c056']),
     eco:Object.freeze(['6498aff26632','4efa55dc6779','442b85214601','93e26b68c056']),
     renderEco:Object.freeze(['442b85214601','93e26b68c056']),
     area:Object.freeze(['6498aff26632','4efa55dc6779','442b85214601','93e26b68c056']),

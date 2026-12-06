@@ -27,5 +27,5 @@ test('442b85214601 enables measured area and frame/render capabilities independe
 test('93e26b68c056 supports area and the verified Unity loop/render hooks',()=>{
  assert.equal(builds.supports('area','93e26b68c056'),true);
  for(const feature of ['eco','renderEco'])assert.equal(builds.supports(feature,'93e26b68c056'),true);
- assert.equal(builds.supports('graphics','93e26b68c056'),false);
+ assert.equal(builds.supports('graphics','93e26b68c056'),true);
 });

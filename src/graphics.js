@@ -62,6 +62,55 @@ globalThis.BhlGraphics = (() => {
     }
     return encode(records);
   }
+  const displayAndGraphics = Object.freeze({
+    ...config.values, 'ef.light.on':0, 'ef.light.bright':0, 'ef.home.scenery_motion':0,
+    'ef.perf':0, ef_dialogue_typing:0, 'opt.namesHidden':1, 'opt.damageNumbers':0,
+    'opt.zoom':0, 'opt.screenShake':0, 'opt.breakthroughCamera':0, 'opt.swordCursor':0,
+    'opt.othersFxHidden':1, 'opt.ownFxHidden':1, 'opt.phapBaoHideOthers':1,
+    'opt.breakthroughOthers':0, 'opt.phapBaoHideOwn':1, 'opt.autopath':'0',
+  });
+  const accountOptions = Object.freeze({
+    showplayers:'0', hidehomes:'1', hidetrucco:'1', autoattack:'0', autocharge:'1',
+    autoone:'0', autostand:'0', autohunt:'0', autoavoidboss:'0', autoavoidelite:'0',
+    autohp:'1', autohpat:'50', automp:'1', autompat:'20', autorevive:'1', autobequan:'1',
+  });
+
+  function settingsFor(account, records) {
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(account)) throw new Error('Tên tài khoản không hợp lệ.');
+    const names=new Set(records.map(r=>r.name));
+    const accountKeys=[...new Set([account,account.toLowerCase()])];
+    const settings={...displayAndGraphics};
+    for(const key of accountKeys){
+      const prefix='acc.'+key+'.opt.';
+      const ids=new Set();
+      const selected=records.find(r=>r.name==='ui.chon_nv.last.'+key);
+      if(selected && selected.type!==254){
+        const id=utf8.decode(selected.value);if(/^[1-9]\d{0,9}$/.test(id))ids.add(id);
+      }
+      for(const name of names){
+        if(!name.startsWith(prefix))continue;
+        const match=/^(?:autorevivesec\.|ntseen\.|pillq|pille)([1-9]\d{0,9})$/.exec(name.slice(prefix.length));
+        if(match)ids.add(match[1]);
+      }
+      for(const [option,value] of Object.entries(accountOptions))settings[prefix+option]=value;
+      for(const id of ids){
+        settings[prefix+'autorevivesec.'+id]='5';
+      }
+    }
+    return settings;
+  }
+
+  function applyValues(records,settings){
+    const byName=new Map(records.map(r=>[r.name,r]));
+    for(const [name,desired] of Object.entries(settings)){
+      const isInt=typeof desired==='number';
+      const value=isInt?new Uint8Array(4):encoder.encode(desired);
+      if(isInt)new DataView(value.buffer).setInt32(0,desired,true);
+      const record={name,key:encoder.encode(name),type:isInt?254:value.length,value};
+      byName.set(name,record);
+    }
+    return encode([...byName.values()]);
+  }
   function request(req) {
     return new Promise((ok,no) => { req.onsuccess=()=>ok(req.result); req.onerror=()=>no(req.error); });
   }
@@ -76,7 +125,7 @@ globalThis.BhlGraphics = (() => {
     if (!db.objectStoreNames.contains(config.store)) { db.close(); throw new Error('IndexedDB thiếu FILE_DATA.'); }
     return db;
   }
-  async function apply() {
+  async function apply(account) {
     if (location.origin !== 'https://bathoangluc.online' || !['/','/tai-khoan.html'].includes(location.pathname))
       throw new Error('Chỉ chuẩn bị setting trước khi tải game trên đúng website.');
     const response = await fetch('/play/',{credentials:'same-origin',cache:'no-store'});
@@ -86,6 +135,7 @@ globalThis.BhlGraphics = (() => {
     if(!build)throw new Error('Không đọc được mã build game duy nhất.');
     if(!BhlBuilds.supports('graphics',build))return {applied:false,build,reason:'UNVERIFIED_BUILD'};
     const db = await open();
+    let settings;
     try {
       await new Promise((ok,no) => {
         const tx=db.transaction(config.store,'readwrite'), store=tx.objectStore(config.store);
@@ -94,7 +144,9 @@ globalThis.BhlGraphics = (() => {
         req.onsuccess=()=>{
           try {
             const original=req.result;
-            const contents=patch(original?.contents);
+            const rows=original?decode(original.contents):[];
+            settings=BhlBuilds.supports('accountPreset',build)?settingsFor(account,rows):config.values;
+            const contents=applyValues(rows,settings);
             if (original && contents.length === original.contents.length && contents.every((v,i)=>v===original.contents[i])) return;
             // Keep the last original in the same atomic transaction as the change.
             if (original) store.put(original,backupPath);
@@ -105,13 +157,15 @@ globalThis.BhlGraphics = (() => {
       });
       const saved=await request(db.transaction(config.store).objectStore(config.store).get(path));
       const entries=decode(saved.contents);
-      if (Object.entries(config.values).some(([name,value])=>{
+      if (Object.entries(settings).some(([name,value])=>{
         const entry=entries.find(r=>r.name===name);
-        return !entry || entry.type!==254 || new DataView(entry.value.buffer,entry.value.byteOffset,4).getInt32(0,true)!==value;
+        if(!entry)return true;
+        if(typeof value==='string')return entry.type===254||utf8.decode(entry.value)!==value;
+        return entry.type!==254||new DataView(entry.value.buffer,entry.value.byteOffset,4).getInt32(0,true)!==value;
       }))
         throw new Error('Giá trị đồ họa đọc lại không khớp.');
-      return {applied:true,build,values:config.values};
+      return {applied:true,build,count:Object.keys(settings).length};
     } finally { db.close(); }
   }
-  return Object.freeze({config,decode,encode,patch,apply});
+  return Object.freeze({config,decode,encode,patch,apply,settingsFor,applyValues});
 })();

@@ -13,4 +13,5 @@
 108 RCDATA "inventory.js"
 109 RCDATA "inventory_view.html"
 110 RCDATA "inventory_fixture.js"
+111 RCDATA "character_preset.js"
 201 RCDATA "launcher-public-key.blob"
