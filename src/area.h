@@ -11,7 +11,7 @@ struct AreaScreen {
     std::wstring blocker,error,observations,hudMethod;
 };
 enum class AreaResult : unsigned { Pending, Success, Already, NotWorld, Blocked, Unreadable,
-    Timeout, Unsupported, Busy, Cancelled, WrongBuild, Closed, BrowserError, Resized, SentUnconfirmed, TransportUnavailable, Cooldown, Sent, SendFailed };
+    Timeout, Unsupported, Busy, Cancelled, WrongBuild, Closed, BrowserError, Resized, SentUnconfirmed, TransportUnavailable, Cooldown, Sent, SendFailed, Selected, SelectedTimeout };
 enum class AreaHudAction { Wait, Send, Already, Confirmed };
 struct AreaReadback {
     unsigned stableTarget=0,sourceArea=0,stableSource=0;

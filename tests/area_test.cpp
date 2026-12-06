@@ -16,6 +16,8 @@ int main(int argc,char**argv){try{
     Check(ParseArea(L"1")==1&&ParseArea(L"50")==50&&!ParseArea(L"0")&&!ParseArea(L"51")&&!ParseArea(L"1x")&&!ParseArea(L"-1"));
     std::vector<AreaText> words,lines{{L"Khu 15",960,180,50,20}};
     auto hud=AnalyzeAreaScreen(1024,640,words,lines,22);Check(hud.hud&&hud.current==15&&!hud.grid);
+    auto shortGlyphs=AnalyzeAreaScreen(1024,640,{},{{L"Khu 22",962,234,45,10}},23);
+    Check(shortGlyphs.hud&&shortGlyphs.hudY==209);
     for(unsigned n=1;n<=50;++n)words.push_back({std::to_wstring(n),100.+(n-1)%10*80,260.+(n-1)/10*60,20,20});
     auto grid=AnalyzeAreaScreen(1024,640,words,lines,22);Check(grid.grid&&grid.target&&grid.targetX==190&&grid.targetY==390);
     lines.push_back({L"Vừa giao chiến: thoát chiến 5 giây rồi mới đổi khu.",100,225,600,20});

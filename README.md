@@ -32,7 +32,7 @@ Máy phát triển: Visual Studio 2022 Build Tools, C++ desktop x64, Windows SDK
 
 ```powershell
 # Trong thư mục project đã sửa mã nguồn, dùng phiên bản mới chưa từng phát hành:
-.\tools\Publish-Release.ps1 -Version 1.11.8
+.\tools\Publish-Release.ps1 -Version 1.11.9
 ```
 
 Lệnh đổi version, build, chạy kiểm tra native, ký bản cập nhật, tạo ZIP và tải lên một draft Release; chỉ công bố sau khi đủ bốn asset. Cần giữ nguyên khóa ký đã dùng cho launcher đầu tiên. Không tạo khóa mới mỗi lần build. Mã nguồn được commit/push riêng bằng Git; lệnh phát hành chỉ tải binary/assets, không tự commit các sửa đổi của bạn.
@@ -75,8 +75,8 @@ Chọn chế độ ở thanh công cụ. Manager áp dụng cho các phiên đan
 
 ## Phạm vi game
 
-Từ **1.11.7**, **Đổi khu tất cả** gửi một yêu cầu trên mỗi phiên đã vào thế giới và có kết nối game sẵn sàng. Manager bỏ qua việc đọc số khu trên màn hình cả trước và sau khi gửi. Trạng thái **Đã gửi yêu cầu** xuất hiện khi WebSocket của phiên đã nhận lệnh gửi. Máy chủ quyết định việc chuyển khu. Mỗi phiên có thời gian chờ 60 giây giữa hai lần gửi.
+Từ **1.11.8**, mỗi lần bấm **Đổi khu tất cả**, Manager chọn số khu trong bảng đổi khu của từng phiên game đang mở. Có thể bấm tiếp ngay. Nếu thao tác trước đang diễn ra, Manager xử lý từng lượt theo thứ tự bấm. Game quyết định có cho đổi hay không, kể cả thời gian hồi và điều kiện giao chiến. Dòng **Đã bấm chọn khu trong game** xác nhận thao tác trên nút. Manager dùng OCR để tìm nút và không chờ đọc lại khu đến.
 
-Việc gửi yêu cầu đổi khu không phụ thuộc mã build. Bản 1.11.5 hỗ trợ giới hạn FPS và giảm vẽ WebGL trên build `93e26b68c056`. Xem [kết quả kiểm thử](VERIFICATION.md).
+Manager tìm nút trong giao diện game theo hình hiển thị, không phụ thuộc mã build. Bản 1.11.5 hỗ trợ giới hạn FPS và giảm vẽ WebGL trên build `93e26b68c056`. Xem [kết quả kiểm thử](VERIFICATION.md).
 
 Tài liệu API được dùng: [WinHTTP redirect/TLS options](https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags), [BCryptVerifySignature](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptverifysignature), [GitHub Releases API](https://docs.github.com/en/rest/releases/releases).

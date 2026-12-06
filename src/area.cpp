@@ -21,6 +21,8 @@ unsigned ParseArea(const std::wstring& text) {
 }
 std::wstring AreaResultText(AreaResult r) {
     switch(r){
+    case AreaResult::Selected:return L"Đã bấm chọn khu trong game";
+    case AreaResult::SelectedTimeout:return L"Chưa tìm thấy nút chọn khu";
     case AreaResult::Sent:return L"Đã gửi yêu cầu";
     case AreaResult::SendFailed:return L"Gửi yêu cầu thất bại";
     case AreaResult::Pending:return L"Đang đổi khu";
@@ -147,8 +149,10 @@ AreaScreen AnalyzeAreaScreen(unsigned width,unsigned height,const std::vector<Ar
         if(!normalized.starts_with(L"khu")||line.x<width*.75||line.y<height*.1||line.y>height*.8)continue;
         auto area=OcrNumber(normalized.substr(3));if(!area)continue;
         ++hudCount;result.current=area;result.hudX=line.x+line.w/2;
-        // The observed HUD icon is two text heights above its 'Khu N' label.
-        result.hudY=line.y+line.h/2-line.h*2;
+        // In the captured HUD, the centre of the icon is about 30 px above a 45 px
+        // two-digit label. Short OCR glyph boxes can underestimate that distance.
+        const double labelOffset=line.w*(area<10?0.8:2.0/3.0);
+        result.hudY=line.y+line.h/2-std::max(2*line.h,labelOffset);
     }
     result.hud=hudCount==1&&result.hudY>0;
     std::array<std::vector<const AreaText*>,MaxArea+1> numbers;
