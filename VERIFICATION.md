@@ -1,31 +1,28 @@
-# Kiểm chứng 1.11.3 — 2026-12-06
+# Kiểm chứng 1.11.4 — 2026-12-06
 
-Thay đổi: bật đổi khu cho game build `93e26b68c056` sau khi đối chiếu đường gọi WebAssembly, thêm chẩn đoán frame đổi khu UI. Không thay bộ mã hóa hoặc thuật toán OCR. Preset cài đặt đang dở được lưu riêng, không đóng gói. Kết quả updater của bản trước ở [verification-1.11.2.md](docs/verification-1.11.2.md).
+Thay đổi: bỏ chặn hash game riêng cho đổi khu, theo yêu cầu người dùng. Native và JavaScript không đọc metadata build để cho phép gửi. Request, socket đang đăng nhập, cooldown và OCR xác nhận HUD giữ nguyên. Xem [cơ chế](docs/area-without-build-gate.md); kết quả bản trước ở [verification-1.11.3.md](docs/verification-1.11.3.md).
 
 ## Build và kiểm tra cục bộ
 
-- C++20 x64 `/O2 /MT /W4`, MSVC 19.44.35228.0, Windows SDK 10.0.26100.0; WebView2 SDK 1.0.4370.26: build thành công.
-- ManagerTests: 10/10.
-- AreaTests: đạt kiểm tra đầu vào, HUD, grid, blocker, đồng thuận crop và trạng thái xác nhận khu.
-- UpdaterTests: 33/33.
-- JavaScript: 46/46, không lỗi; Node 24.19.0, jsdom 26.1.0. Bao phủ readiness build mới, danh sách tương thích riêng theo tính năng và phân biệt frame UI với frame gửi trực tiếp.
+- Build C++20 x64 `/O2 /MT /W4` thành công: MSVC 19.44.35228.0, Windows SDK 10.0.26100.0, WebView2 SDK 1.0.4370.26.
+- ManagerTests 10/10; AreaTests đạt; UpdaterTests 33/33.
+- JavaScript 46/46, không lỗi. Kiểm tra tích hợp cho phép build chưa có trong danh sách và thiếu hoàn toàn parser/metadata build, vẫn gửi đúng frame, vẫn chặn cooldown. Sai origin/path, chưa vào world, trang ẩn, canvas thiếu/lệch, socket đóng và nhiều socket vẫn không gửi.
+- Không chạy lại các bộ integration/restart updater vì không đổi updater. Kết quả lịch sử ở tài liệu 1.11.2.
 
-Lệnh build đã chạy từ project với SDK và thư mục test ngoài repo:
+Lệnh đã chạy từ project:
 
 ```powershell
-.\build.ps1 -WebView2Sdk (Resolve-Path ..\manager-deps\webview2).Path -BuildDirectory ..\manager-build-1.11.3 -TestWorkspace ..\manager-tests-1.11.3 -RunTests
+.\build.ps1 -WebView2Sdk (Resolve-Path ..\manager-deps\webview2).Path -BuildDirectory ..\manager-build-1.11.4 -TestWorkspace ..\manager-tests-1.11.4 -RunTests
 ```
 
-JS được chạy bằng `npm test` trong bản sao `src/` và `tests/` tại workspace kiểm tra có dependencies đã pin. Có thể tái lập bằng `npm ci; npm test` tại project.
-
-## Đối chiếu build game
-
-Quan sát opcode `320` cùng hai đối số trong mã WASM; xem [chi tiết và hash asset](docs/area-93e26b68c056.md). Đây là bằng chứng tĩnh. Frame UI sáu byte và chuyển khu trên server của build mới **chưa được kiểm chứng lại**.
+JavaScript được kiểm tra bằng `npm test` trong bản sao source/tests có dependencies đã pin tại workspace kiểm tra; có thể tái lập bằng `npm ci; npm test` ở project.
 
 ## Kiểm thử trên game thật
 
-Đã mở Manager 1.11.3 với đúng hai card được phép 001/002. Chưa hoàn tất đổi khu UI, đổi khu tất cả hoặc OCR xác nhận khu đích. Dừng điều khiển giao diện theo yêu cầu người dùng. Không chạy thêm tài khoản, không đo VPS, không khẳng định giảm CPU/RAM trên build mới.
+Không mở/điều khiển giao diện game cho bản này. Chưa kiểm chứng đổi khu/OCR thực tế trên server ở game build mới. Bỏ khóa hash cho phép tiếp tục dùng request hiện có; không chứng minh trước rằng protocol/HUD của mọi build tương lai không thay đổi. Trạng thái đã gửi nhưng chưa xác nhận vẫn được báo riêng.
+
+Preset theo ảnh đang làm riêng, vẫn được lưu trong stash và không đóng gói. Danh sách tương thích đồ họa/eco/render không đổi.
 
 ## Gói phát hành
 
-Đã ký bằng khóa RSA3072 hiện có, `UpdaterTests verify` xác minh chữ ký và payload 1.11.3 thành công. ZIP có đúng 9 tệp được phép, CRC đạt, EXE/manifest/chữ ký trong ZIP trùng gói đã kiểm tra. SHA256 ZIP: `E47C065EB0977C983236CE37C1C89381002C32F68D4FFB6CB07BB43B13E11DFE`.
+Chữ ký RSA3072 và hash payload được UpdaterTests xác minh. ZIP có đúng 9 tệp được phép, CRC đạt và payload/manifest/chữ ký trùng gói đã kiểm tra. SHA256 ZIP: `C35A420BA151AECE2473E6B4EBB23A13D544CFF9259C9429779A4C345E7A6042`.

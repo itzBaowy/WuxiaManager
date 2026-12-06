@@ -73,7 +73,7 @@ void FinishArea(bhl::AreaResult result,const std::wstring& reason={}) {
     if(!areaReport.empty()){
         auto escaped=bhl::JsString(reason.empty()?bhl::AreaResultText(result):reason);std::string ascii;for(auto c:escaped)ascii+=static_cast<char>(c);
         std::string method;for(auto c:areaOcrMethod)method+=static_cast<char>(c);
-        std::ofstream out(areaReport,std::ios::binary);out<<"{\"version\":\"1.11.3\",\"targetArea\":"<<areaTarget
+        std::ofstream out(areaReport,std::ios::binary);out<<"{\"version\":\"1.11.4\",\"targetArea\":"<<areaTarget
             <<",\"directRequest\":true,\"requestSent\":"<<(areaSent?"true":"false")<<",\"confirmed\":"<<((result==bhl::AreaResult::Success||result==bhl::AreaResult::Already)?"true":"false")
             <<",\"result\":"<<static_cast<unsigned>(result)<<",\"hudArea\":"<<areaLastHud<<",\"stableReadbacks\":"<<areaReadback.stableTarget
             <<",\"sourceArea\":"<<areaReadback.sourceArea
@@ -104,7 +104,7 @@ void BeginArea(unsigned token,unsigned target) {
 }
 std::wstring AreaViewScript() {
     if(areaFixture)return L"'READY|'+innerWidth+'|'+innerHeight";
-    return FillSource(103)+L"\n"+FillSource(104)+L"\nbhlAreaView(BhlBuilds.documentBuild(document));";
+    return FillSource(104)+L"\nbhlAreaView();";
 }
 void CheckAreaView(unsigned token,std::function<void(long,long)> action) {
     HRESULT hr=web->ExecuteScript(AreaViewScript().c_str(),Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
@@ -112,8 +112,6 @@ void CheckAreaView(unsigned token,std::function<void(long,long)> action) {
             if(closing||!areaActive||token!=areaToken)return S_OK;
             if(FAILED(error)||!raw){FinishArea(bhl::AreaResult::BrowserError);return S_OK;}
             auto state=bhl::JsonStringValue(raw);
-            if(state==L"UNVERIFIED_AREA_BUILD"){FinishArea(bhl::AreaResult::WrongBuild,L"Build mới chưa xác minh request đổi khu; dùng bảng khu trong game.");return S_OK;}
-            if(state==L"WRONG_BUILD"){FinishArea(bhl::AreaResult::WrongBuild);return S_OK;}
             if(!state.starts_with(L"READY|")){FinishArea(bhl::AreaResult::NotWorld);return S_OK;}
             auto sep=state.find(L'|',6);if(sep==state.npos){FinishArea(bhl::AreaResult::BrowserError);return S_OK;}
             long width=wcstol(state.c_str()+6,nullptr,10),height=wcstol(state.c_str()+sep+1,nullptr,10);
@@ -148,14 +146,13 @@ void CaptureArea() {
 }
 void SendDirectArea() {
     auto token=areaToken;areaCapturePending=true;
-    auto script=std::wstring(L"(() => {try{return globalThis.BhlAreaTransport?BhlAreaTransport.change(")+std::to_wstring(areaTarget)+L",BhlBuilds.documentBuild(document)):'NO_SOCKET';}catch{return 'SEND_FAILED';}})()";
+    auto script=std::wstring(L"(() => {try{return globalThis.BhlAreaTransport?BhlAreaTransport.change(")+std::to_wstring(areaTarget)+L"):'NO_SOCKET';}catch{return 'SEND_FAILED';}})()";
     HRESULT hr=web->ExecuteScript(script.c_str(),Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this,token](HRESULT error,LPCWSTR raw)->HRESULT{
         if(closing||!areaActive||areaToken!=token)return S_OK;
         areaCapturePending=false;auto result=raw?bhl::JsonStringValue(raw):L"";
         if(FAILED(error)||result.empty())FinishArea(bhl::AreaResult::BrowserError);
         else if(result==L"SENT"){areaSent=true;areaStage=2;areaReadback.stableTarget=0;Status(L"Đã gửi request Khu "+std::to_wstring(areaTarget)+L". Đang xác nhận khu đến…");}
         else if(result==L"COOLDOWN")FinishArea(bhl::AreaResult::Cooldown);
-        else if(result==L"WRONG_BUILD")FinishArea(bhl::AreaResult::WrongBuild);
         else if(result==L"NOT_WORLD"||result==L"HIDDEN")FinishArea(bhl::AreaResult::NotWorld);
         else FinishArea(bhl::AreaResult::TransportUnavailable);
         return S_OK;
@@ -213,7 +210,7 @@ const socket=new FixtureSocket();socket.send(new Uint8Array([15,0]));
 }
 void WriteAreaSmoke(bool passed) {
     std::ofstream out(areaSmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.3\",\"passed\":"<<(passed?"true":"false")
+    out<<"{\"version\":\"1.11.4\",\"passed\":"<<(passed?"true":"false")
         <<",\"localFixtureOnly\":true,\"directRequestAndHudReadback\":"<<(areaSmokeStage>=2?"true":"false")
         <<",\"alreadyAtTargetVerified\":"<<(areaSmokeStage>=3?"true":"false")
         <<",\"mixedResultsVerified\":"<<(areaSmokeStage>=4?"true":"false")

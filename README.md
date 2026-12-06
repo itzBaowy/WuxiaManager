@@ -32,7 +32,7 @@ Máy phát triển: Visual Studio 2022 Build Tools, C++ desktop x64, Windows SDK
 
 ```powershell
 # Trong thư mục project đã sửa mã nguồn, dùng phiên bản mới chưa từng phát hành:
-.\tools\Publish-Release.ps1 -Version 1.11.4
+.\tools\Publish-Release.ps1 -Version 1.11.5
 ```
 
 Lệnh đổi version, build, chạy kiểm tra native, ký bản cập nhật, tạo ZIP và tải lên một draft Release; chỉ công bố sau khi đủ bốn asset. Cần giữ nguyên khóa ký đã dùng cho launcher đầu tiên. Không tạo khóa mới mỗi lần build. Mã nguồn được commit/push riêng bằng Git; lệnh phát hành chỉ tải binary/assets, không tự commit các sửa đổi của bạn.
@@ -57,8 +57,8 @@ Khóa công khai được nhúng trong launcher (`src/launcher-public-key.blob`)
 
 ## Phạm vi game
 
-Bản **1.11.3** bật lại **Đổi khu tất cả** cho game build `93e26b68c056`. Đối chiếu mã WebAssembly cho thấy lệnh đổi khu vẫn dùng opcode `320` với hai đối số như build trước; giữ bộ mã hóa request và OCR hiện có. Chỉ báo thành công sau khi đọc được khu đích ổn định trên HUD. Combat, cooldown và các điều kiện server vẫn áp dụng. Xem [bằng chứng tương thích](docs/area-93e26b68c056.md).
+Bản **1.11.4** bỏ chặn mã build cho **Đổi khu tất cả**. Game thay hash hoặc bỏ/đổi định dạng khai báo build sẽ không buộc cập nhật Manager chỉ để mở nút đổi khu. Giữ request cũ, kiểm tra đúng trang game, nhân vật đã vào thế giới, canvas hợp lệ, một WebSocket đang kết nối và cooldown. Chỉ báo thành công sau khi đọc được khu đích ổn định trên HUD. Combat và các điều kiện server vẫn áp dụng. Xem [cơ chế đổi khu không khóa build](docs/area-without-build-gate.md) và [đối chiếu mã build 93e26b68c056](docs/area-93e26b68c056.md).
 
-Build/test cục bộ đã đạt; chưa hoàn tất kiểm thử đổi khu thật trên 001/002 ở build này do người dùng yêu cầu dừng điều khiển giao diện. Không coi kết quả gửi request là xác nhận nhân vật đã chuyển khu. Preset cài đặt theo ảnh đang làm riêng, chưa có trong bản này. Các hook tiết kiệm CPU/render và preset đồ họa chưa được xác minh cho `93e26b68c056`, nên không mở hỗ trợ các hook đó. Chưa đo lại tải hoặc kiểm thử trên VPS.
+Không tự kết luận mọi build tương lai có cùng protocol. Nếu server đổi protocol hoặc HUD, báo lỗi/chưa xác nhận theo kết quả hiện tại; không báo thành công chỉ vì đã gửi request. Chưa hoàn tất kiểm thử đổi khu thật trên 001/002 ở build game mới do người dùng yêu cầu dừng điều khiển giao diện. Preset cài đặt theo ảnh đang làm riêng, chưa có trong bản này. Các hook tiết kiệm CPU/render và preset đồ họa vẫn có danh sách tương thích riêng, chưa mở cho `93e26b68c056`. Chưa đo lại tải hoặc kiểm thử trên VPS.
 
 Tài liệu API được dùng: [WinHTTP redirect/TLS options](https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags), [BCryptVerifySignature](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptverifysignature), [GitHub Releases API](https://docs.github.com/en/rest/releases/releases).

@@ -18,19 +18,23 @@ test('encoder matches measured old/new build frames and rejects invalid areas',(
   for(const n of [0,51,-1,1.5,'17',NaN])assert.throws(()=>t.encode(n));
 });
 
-test('new-build readiness and the installed transport send the measured frame once',async()=>{
+test('installed transport sends on an unknown build and without a build parser, retaining cooldown',async()=>{
   const frames=[];
   class Socket{constructor(){this.url='wss://bathoangluc.online/ws';this.readyState=1;}send(data){frames.push(Array.from(data));}}
   const ctx=vm.createContext({URL,Uint8Array,ArrayBuffer,Date,WebSocket:Socket,innerWidth:1024,innerHeight:640,
     location:{origin:'https://bathoangluc.online',pathname:'/play/'},
-    document:{hidden:false,scripts:[{textContent:'var build="93e26b68c056";'}],querySelector:()=>({getBoundingClientRect:()=>({left:0,top:0,width:1024,height:640})})},
+    document:{hidden:false,scripts:[{textContent:'var build="ffffffffffff";'}],querySelector:()=>({getBoundingClientRect:()=>({left:0,top:0,width:1024,height:640})})},
     performance:{getEntriesByName:()=>[{}]}});
   for(const name of ['builds.js','area.js'])vm.runInContext(await readFile(new URL('../src/'+name,import.meta.url),'utf8'),ctx);
   vm.runInContext(source,ctx);const socket=new Socket();socket.send(new Uint8Array([15,0]));frames.length=0;
-  assert.equal(ctx.BhlAreaTransport.change(7,ctx.BhlBuilds.documentBuild(ctx.document)),'SENT');
+  assert.equal(ctx.BhlBuilds.supports('area','ffffffffffff'),false);
+  assert.equal(ctx.BhlAreaTransport.change(7),'SENT');
   assert.deepEqual(frames,[[21,192,2,2,2,12]]);
-  assert.equal(ctx.BhlAreaTransport.change(50,'93e26b68c056'),'COOLDOWN');assert.equal(frames.length,1);
-  assert.equal(ctx.BhlAreaTransport.change(7,'000000000000'),'UNVERIFIED_AREA_BUILD');assert.equal(frames.length,1);
+  assert.equal(ctx.BhlAreaTransport.change(50),'COOLDOWN');assert.equal(frames.length,1);
+  ctx.BhlBuilds=undefined;ctx.document.scripts=[];
+  const fresh=ctx.createBhlAreaTransport(Socket,ctx.bhlAreaView);
+  socket.send(new Uint8Array([15,0]));frames.length=0;
+  assert.equal(fresh.change(8),'SENT');assert.deepEqual(frames,[[21,192,2,2,2,14]]);
 });
 test('uses one existing socket and sends once; immediate retry is blocked',()=>{
   const s=setup();assert.equal(s.transport.change(17,'build'),'SENT');
@@ -38,8 +42,8 @@ test('uses one existing socket and sends once; immediate retry is blocked',()=>{
   assert.equal(s.transport.change(18,'build'),'COOLDOWN');assert.equal(s.frames.length,1);
   s.time(160001);assert.equal(s.transport.change(18,'build'),'SENT');
 });
-test('wrong build/world, closed sockets and ambiguous sessions do not transmit',()=>{
-  const s=setup();s.state('WRONG_BUILD');assert.equal(s.transport.change(17,'build'),'WRONG_BUILD');assert.equal(s.frames.length,0);
+test('wrong world, closed sockets and ambiguous sessions do not transmit',()=>{
+  const s=setup();s.state('NOT_WORLD');assert.equal(s.transport.change(17),'NOT_WORLD');assert.equal(s.frames.length,0);
   s.state('READY|1024|640');s.socket.readyState=3;assert.equal(s.transport.change(17,'build'),'NO_SOCKET');
   s.socket.readyState=1;const other=new s.Socket('wss://bathoangluc.online/ws');other.send(new Uint8Array([15,1]));s.frames.length=0;
   assert.equal(s.transport.change(17,'build'),'AMBIGUOUS_SOCKET');assert.equal(s.frames.length,0);

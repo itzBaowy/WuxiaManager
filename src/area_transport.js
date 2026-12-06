@@ -33,9 +33,9 @@ globalThis.createBhlAreaTransport = function createBhlAreaTransport(Socket, view
     }
     return result;
   };
-  function change(area,build) {
+  function change(area) {
     let packet;try { packet=encode(area); }catch {return 'INVALID_AREA';}
-    const state=view(build);
+    const state=view();
     if(!state.startsWith('READY|'))return state;
     const open=[...sockets].filter(s=>allowed(s)&&s.readyState===1);
     if(open.length!==1)return open.length?'AMBIGUOUS_SOCKET':'NO_SOCKET';
@@ -52,5 +52,5 @@ globalThis.createBhlAreaTransport = function createBhlAreaTransport(Socket, view
 if(typeof WebSocket!=='undefined' && !globalThis.BhlAreaTransport) {
   let storage;try { storage=sessionStorage; }catch {}
   globalThis.BhlAreaTransport=createBhlAreaTransport(WebSocket,
-    build=>typeof globalThis.bhlAreaView==='function'?bhlAreaView(build):'NOT_WORLD',{storage});
+    ()=>typeof globalThis.bhlAreaView==='function'?bhlAreaView():'NOT_WORLD',{storage});
 }
