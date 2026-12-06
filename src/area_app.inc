@@ -73,7 +73,7 @@ void FinishArea(bhl::AreaResult result,const std::wstring& reason={}) {
     if(!areaReport.empty()){
         auto escaped=bhl::JsString(reason.empty()?bhl::AreaResultText(result):reason);std::string ascii;for(auto c:escaped)ascii+=static_cast<char>(c);
         std::string method;for(auto c:areaOcrMethod)method+=static_cast<char>(c);
-        std::ofstream out(areaReport,std::ios::binary);out<<"{\"version\":\"1.11.2\",\"targetArea\":"<<areaTarget
+        std::ofstream out(areaReport,std::ios::binary);out<<"{\"version\":\"1.11.3\",\"targetArea\":"<<areaTarget
             <<",\"directRequest\":true,\"requestSent\":"<<(areaSent?"true":"false")<<",\"confirmed\":"<<((result==bhl::AreaResult::Success||result==bhl::AreaResult::Already)?"true":"false")
             <<",\"result\":"<<static_cast<unsigned>(result)<<",\"hudArea\":"<<areaLastHud<<",\"stableReadbacks\":"<<areaReadback.stableTarget
             <<",\"sourceArea\":"<<areaReadback.sourceArea
@@ -213,7 +213,7 @@ const socket=new FixtureSocket();socket.send(new Uint8Array([15,0]));
 }
 void WriteAreaSmoke(bool passed) {
     std::ofstream out(areaSmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.2\",\"passed\":"<<(passed?"true":"false")
+    out<<"{\"version\":\"1.11.3\",\"passed\":"<<(passed?"true":"false")
         <<",\"localFixtureOnly\":true,\"directRequestAndHudReadback\":"<<(areaSmokeStage>=2?"true":"false")
         <<",\"alreadyAtTargetVerified\":"<<(areaSmokeStage>=3?"true":"false")
         <<",\"mixedResultsVerified\":"<<(areaSmokeStage>=4?"true":"false")

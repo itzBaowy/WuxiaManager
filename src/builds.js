@@ -1,11 +1,11 @@
 /* Feature compatibility measured separately; hashes are release IDs, not offsets. */
 globalThis.BhlBuilds = (() => {
-  const current='442b85214601';
+  const current='93e26b68c056';
   const verified=Object.freeze({
     graphics:Object.freeze(['6498aff26632','4efa55dc6779']),
     eco:Object.freeze(['6498aff26632','4efa55dc6779','442b85214601']),
     renderEco:Object.freeze(['442b85214601']),
-    area:Object.freeze(['6498aff26632','4efa55dc6779','442b85214601']),
+    area:Object.freeze(['6498aff26632','4efa55dc6779','442b85214601','93e26b68c056']),
   });
   function read(html) {
     const ids=[...new Set([...String(html).matchAll(/\b(?:var|let|const)\s+build\s*=\s*['"]([0-9a-f]{12})['"]/g)].map(m=>m[1]))];

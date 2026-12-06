@@ -21,6 +21,8 @@ test('area readiness requires exact origin, game build and an entered character'
   assert.equal(updated.bhlAreaView('4efa55dc6779'),'READY|1024|768');
   updated.document.scripts[0].textContent='var build="442b85214601";';
   assert.equal(updated.bhlAreaView('442b85214601'),'READY|1024|768');
+  updated.document.scripts[0].textContent='var build="93e26b68c056";';
+  assert.equal(updated.bhlAreaView('93e26b68c056'),'READY|1024|768');
   w.performance.getEntriesByName=()=>[];assert.equal(w.bhlAreaView(verifiedAreaBuild),'NOT_WORLD');
   const other=page('https://example.com/play/');assert.equal(other.bhlAreaView(verifiedAreaBuild),'NOT_WORLD');
 });

@@ -31,7 +31,7 @@ void SetEcoMode(unsigned value,bool persist=false) {
 void WriteEcoReport() {
     if(!web||closing||ecoReportPending||ecoReportDir.empty()||!gameOnly)return;
     ecoReportPending=true;
-    auto script=LR"JS(JSON.stringify({version:'1.11.2',measuredAt:Date.now(),worldEntered:performance.getEntriesByName('ef:world').length>0,
+    auto script=LR"JS(JSON.stringify({version:'1.11.3',measuredAt:Date.now(),worldEntered:performance.getEntriesByName('ef:world').length>0,
         eco:globalThis.BhlEco?.stats()||null,transport:globalThis.BhlAreaTransport?.stats()||null}))JS";
     auto hr=web->ExecuteScript(script,Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this](HRESULT error,LPCWSTR raw)->HRESULT{
         ecoReportPending=false;if(closing||FAILED(error)||!raw)return S_OK;

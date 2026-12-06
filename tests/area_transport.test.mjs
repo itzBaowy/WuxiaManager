@@ -23,13 +23,13 @@ test('new-build readiness and the installed transport send the measured frame on
   class Socket{constructor(){this.url='wss://bathoangluc.online/ws';this.readyState=1;}send(data){frames.push(Array.from(data));}}
   const ctx=vm.createContext({URL,Uint8Array,ArrayBuffer,Date,WebSocket:Socket,innerWidth:1024,innerHeight:640,
     location:{origin:'https://bathoangluc.online',pathname:'/play/'},
-    document:{hidden:false,scripts:[{textContent:'var build="442b85214601";'}],querySelector:()=>({getBoundingClientRect:()=>({left:0,top:0,width:1024,height:640})})},
+    document:{hidden:false,scripts:[{textContent:'var build="93e26b68c056";'}],querySelector:()=>({getBoundingClientRect:()=>({left:0,top:0,width:1024,height:640})})},
     performance:{getEntriesByName:()=>[{}]}});
   for(const name of ['builds.js','area.js'])vm.runInContext(await readFile(new URL('../src/'+name,import.meta.url),'utf8'),ctx);
   vm.runInContext(source,ctx);const socket=new Socket();socket.send(new Uint8Array([15,0]));frames.length=0;
   assert.equal(ctx.BhlAreaTransport.change(7,ctx.BhlBuilds.documentBuild(ctx.document)),'SENT');
   assert.deepEqual(frames,[[21,192,2,2,2,12]]);
-  assert.equal(ctx.BhlAreaTransport.change(50,'442b85214601'),'COOLDOWN');assert.equal(frames.length,1);
+  assert.equal(ctx.BhlAreaTransport.change(50,'93e26b68c056'),'COOLDOWN');assert.equal(frames.length,1);
   assert.equal(ctx.BhlAreaTransport.change(7,'000000000000'),'UNVERIFIED_AREA_BUILD');assert.equal(frames.length,1);
 });
 test('uses one existing socket and sends once; immediate retry is blocked',()=>{
@@ -48,4 +48,7 @@ test('observes normal UI area sends for cooldown while leaving all frames unchan
   const s=setup();const packet=s.transport.encode(50);s.socket.send(packet);
   assert.deepEqual(s.frames[0],Array.from(packet));assert.equal(s.transport.change(17,'build'),'COOLDOWN');
   assert.equal(s.transport.stats().lastArea,50);
+  assert.equal(s.transport.stats().lastUiPacketHex,'15C002020262');
+  s.time(160001);assert.equal(s.transport.change(17,'build'),'SENT');
+  assert.equal(s.transport.stats().lastUiPacketHex,'15C002020262'); // Direct sends cannot masquerade as UI observations.
 });

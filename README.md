@@ -32,7 +32,7 @@ Máy phát triển: Visual Studio 2022 Build Tools, C++ desktop x64, Windows SDK
 
 ```powershell
 # Trong thư mục project đã sửa mã nguồn, dùng phiên bản mới chưa từng phát hành:
-.\tools\Publish-Release.ps1 -Version 1.11.3
+.\tools\Publish-Release.ps1 -Version 1.11.4
 ```
 
 Lệnh đổi version, build, chạy kiểm tra native, ký bản cập nhật, tạo ZIP và tải lên một draft Release; chỉ công bố sau khi đủ bốn asset. Cần giữ nguyên khóa ký đã dùng cho launcher đầu tiên. Không tạo khóa mới mỗi lần build. Mã nguồn được commit/push riêng bằng Git; lệnh phát hành chỉ tải binary/assets, không tự commit các sửa đổi của bạn.
@@ -57,6 +57,8 @@ Khóa công khai được nhúng trong launcher (`src/launcher-public-key.blob`)
 
 ## Phạm vi game
 
-Kế thừa tối ưu, mute và quản lý card từ 1.10.0; không sửa protocol hoặc logic game trong đợt cập nhật launcher. Các giới hạn tương thích game vẫn áp dụng: build `442b85214601` có frame/render hooks; preset PlayerPrefs/inventory chưa được xác minh cho build này. Chuyển khu/OCR kế thừa kiểm tra cũ trên 001/002; chưa kiểm thử lại game trong đợt này theo yêu cầu dừng kiểm tra của người dùng. Chưa chạy thực tế trên VPS.
+Bản **1.11.3** bật lại **Đổi khu tất cả** cho game build `93e26b68c056`. Đối chiếu mã WebAssembly cho thấy lệnh đổi khu vẫn dùng opcode `320` với hai đối số như build trước; giữ bộ mã hóa request và OCR hiện có. Chỉ báo thành công sau khi đọc được khu đích ổn định trên HUD. Combat, cooldown và các điều kiện server vẫn áp dụng. Xem [bằng chứng tương thích](docs/area-93e26b68c056.md).
+
+Build/test cục bộ đã đạt; chưa hoàn tất kiểm thử đổi khu thật trên 001/002 ở build này do người dùng yêu cầu dừng điều khiển giao diện. Không coi kết quả gửi request là xác nhận nhân vật đã chuyển khu. Preset cài đặt theo ảnh đang làm riêng, chưa có trong bản này. Các hook tiết kiệm CPU/render và preset đồ họa chưa được xác minh cho `93e26b68c056`, nên không mở hỗ trợ các hook đó. Chưa đo lại tải hoặc kiểm thử trên VPS.
 
 Tài liệu API được dùng: [WinHTTP redirect/TLS options](https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags), [BCryptVerifySignature](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptverifysignature), [GitHub Releases API](https://docs.github.com/en/rest/releases/releases).
