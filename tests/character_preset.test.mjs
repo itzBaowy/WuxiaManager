@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 
-const script=await readFile(new URL('../src/character_preset.js',import.meta.url),'utf8');
+const script=(await Promise.all(['game_runtime','character_preset'].map(name=>
+  readFile(new URL('../src/'+name+'.js',import.meta.url),'utf8')))).join('\n');
 test('returning to character selection invalidates a completed preset, even if the record is reused',()=>{
  const memory=new ArrayBuffer(7200000);
  const m={HEAPU8:new Uint8Array(memory),HEAPU16:new Uint16Array(memory),HEAPU32:new Uint32Array(memory)};

@@ -21,8 +21,10 @@ unsigned ParseArea(const std::wstring& text) {
 }
 std::wstring AreaResultText(AreaResult r) {
     switch(r){
-    case AreaResult::Selected:return L"Đã bấm chọn khu trong game";
-    case AreaResult::SelectedTimeout:return L"Chưa tìm thấy nút chọn khu";
+    case AreaResult::Selected:return L"Đã chuyển lựa chọn cho game";
+    case AreaResult::SelectedTimeout:return L"Game chưa trả danh sách khu";
+    case AreaResult::PickerUnavailable:return L"Danh sách khu đã thay đổi hoặc đã đóng";
+    case AreaResult::AreaMissing:return L"Game không có khu này trong danh sách";
     case AreaResult::Sent:return L"Đã gửi yêu cầu";
     case AreaResult::SendFailed:return L"Gửi yêu cầu thất bại";
     case AreaResult::Pending:return L"Đang đổi khu";

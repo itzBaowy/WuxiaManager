@@ -1,12 +1,11 @@
 /* In-world settings from the normal OptionsWindow on Unity build 93e26b68c056.
    Table slots and wasm32 field offsets are specific to the framework measured for this build. */
 globalThis.BhlCharacterPreset = (() => {
-  const build = '93e26b68c056';
-  const slots = Object.freeze({ text:90349, type:88348, find:67673, delay:33178,
+  const build = BhlGameRuntime.build;
+  const slots = Object.freeze({ delay:33178,
     setDelay:33179, pill:33945, setPill:33946, pathOn:40150, setQuestPath:40149 });
   const layout = Object.freeze({ appSession:16, sessionClass:7178656, save:28,
     account:12, character:20, worldPhase:8, id:8, stringLength:8, stringData:12 });
-  const appTypeName = 'Emberfall.Boot.EmberfallApp, Emberfall.Boot';
 
   // Getter, setter and UI value. These are Unity method-table slots, not file offsets.
   const globalOptions = [
@@ -43,17 +42,8 @@ globalThis.BhlCharacterPreset = (() => {
         throw Error('Địa chỉ cài đặt nhân vật không hợp lệ.');
       return heap[address/4];
     };
+    const app=BhlGameRuntime.findApp(module);
     const stack=module.asm;
-    const frame=stack.stackSave();
-    let app;
-    try {
-      const scratch=stack.stackAlloc(appTypeName.length+1);
-      module.HEAPU8.set(new TextEncoder().encode(appTypeName+'\0'),scratch);
-      const name=module.dynCall_iii(slots.text,scratch,0);
-      const type=name && module.dynCall_iii(slots.type,name,0);
-      if(!type)throw Error('Không tìm thấy kiểu EmberfallApp.');
-      app=module.dynCall_iiii(slots.find,type,0,0);
-    } finally { stack.stackRestore(frame); }
     if(!app)return null;
     const session=word(app+layout.appSession);
     if(!session)return null;

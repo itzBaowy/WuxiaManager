@@ -67,11 +67,8 @@ struct App {
     struct AreaBatch { unsigned target; std::vector<HWND> panels; };
     std::deque<AreaBatch> areaBatches;
     std::deque<unsigned> panelTargets;
-    std::future<bhl::AreaScreen> areaFuture;
-    unsigned areaFutureToken=0;
-    bool areaCapturePending=false,areaMenuClicked=false;
-    ULONGLONG areaStarted=0,areaSelectedAt=0;
-    long areaWidth=0,areaHeight=0;
+    bool areaCallPending=false, areaFirstCall=false;
+    ULONGLONG areaStarted=0;
     fs::path areaSmokeReport;
     HFONT font{}, bold{}, heading{};
     UINT dpi = 96;
@@ -250,7 +247,7 @@ struct App {
         if(!graphicsSmokeReport.empty()) {
             std::ofstream report(graphicsSmokeReport,std::ios::binary);
             auto escaped=bhl::JsString(message);std::string ascii;for(wchar_t c:escaped)ascii+=static_cast<char>(c);
-            report << "{\"version\":\"1.11.8\",\"passed\":" << (pass?"true":"false")
+            report << "{\"version\":\"1.11.9\",\"passed\":" << (pass?"true":"false")
                 << ",\"graphicsDefaultsApplied\":" << (graphicsApplied?"true":"false")
                 << ",\"browserMuted\":" << (BrowserMuted()?"true":"false") << ",\"message\":" << ascii << "}\n";
             report.close();PostMessageW(window,WM_CLOSE,0,0);return;
@@ -496,7 +493,7 @@ struct App {
     }
     void WriteHostSmoke(bool passed) {
         std::ofstream report(hostSmokeReport,std::ios::binary);
-        report << "{\"version\":\"1.11.8\",\"passed\":" << (passed?"true":"false")
+        report << "{\"version\":\"1.11.9\",\"passed\":" << (passed?"true":"false")
             << ",\"allWebViewsMuted\":" << (passed?"true":"false")
             << ",\"embeddedGames\":2,\"distinctProcesses\":" << (gameProcesses.size()==2&&gameProcesses[0].processId!=gameProcesses[1].processId?"true":"false")
             << ",\"browserContextsRan\":" << (hostSmokeStage>0?"true":"false")
@@ -703,8 +700,7 @@ struct App {
             int footer = D(requestPanel?80:40);
             MoveWindow(status,D(12),std::max(0L,r.bottom - footer + D(4)),std::max(1L,r.right - D(requestPanel?276:24)),D(requestPanel?64:32),TRUE);
             if(requestPanel){MoveWindow(areaInput,r.right-D(244),r.bottom-D(74),D(54),D(30),TRUE);MoveWindow(areaApply,r.right-D(178),r.bottom-D(74),D(166),D(30),TRUE);}
-            if (controller) { RECT bounds{0,0,areaActive?std::max(r.right,LONG(D(1120))):r.right,
-                    std::max(areaActive?LONG(D(720)):1L,r.bottom-footer)}; controller->put_Bounds(bounds); controller->put_IsVisible(areaActive||IsWindowVisible(window)); controller->NotifyParentWindowPositionChanged(); }
+            if (controller) { RECT bounds{0,0,r.right,std::max(1L,r.bottom-footer)}; controller->put_Bounds(bounds); controller->put_IsVisible(IsWindowVisible(window)); controller->NotifyParentWindowPositionChanged(); }
             return;
         }
         int w = MulDiv(r.right, 96, static_cast<int>(dpi)), h = MulDiv(r.bottom, 96, static_cast<int>(dpi));
@@ -953,12 +949,12 @@ struct App {
                             args->put_Handled(TRUE); Status(L"Liên kết mở cửa sổ mới chưa được mở. Dùng trang đăng ký trong ứng dụng."); return S_OK;
                         }).Get(), &popup);
                         if(gameOnly){
-                            auto source=FillSource(104)+L"\n"+(ecoReportDir.empty()?L"":FillSource(105))+L"\n"+EcoSource()+L"\n"+FillSource(108)+L"\n"+FillSource(111)
+                            auto source=FillSource(112)+L"\n"+FillSource(104)+L"\n"+(ecoReportDir.empty()?L"":FillSource(105))+L"\n"+EcoSource()+L"\n"+FillSource(108)+L"\n"+FillSource(111)
                                 +L"\nBhlCharacterPreset.install("+bhl::JsString(startupLoginCard)+L");";
                             auto hr=web->AddScriptToExecuteOnDocumentCreated(source.c_str(),Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([this](HRESULT error,LPCWSTR)->HRESULT{
                                 if(closing)return S_OK;
                                 if(FAILED(error)){Complete(L"Không cài được cầu nối request game.");return S_OK;}
-                                if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),AreaCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),4);
+                                if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),AreaCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),5);
                                 if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),InventoryCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),1);
                                 if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),EcoCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),0);
                                 if(!ecoReportDir.empty())SetTimer(window,7,5000,nullptr);
@@ -966,7 +962,7 @@ struct App {
                             }).Get());
                             if(FAILED(hr))Complete(L"Không chuẩn bị được kết nối request.");
                         }else{
-                            if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),AreaCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),4);
+                            if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),AreaCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),5);
                             StartBrowserContent();
                         }
                         return S_OK;
@@ -1016,7 +1012,7 @@ struct App {
                                 Resize(); StartGame();
                             }
                         } else {
-                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.8</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
+                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.9</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
                             EnableWindow(open, TRUE);
                             Status(readOnly ? L"Kho đang ở chế độ chỉ đọc. Có thể nhập thông tin để điền form." : L"Sẵn sàng. Lưu card chỉ lưu trên máy; mở đăng ký sẽ điền form trên website."); Resize();
                         }
@@ -1127,7 +1123,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         case FixtureTickMessage:if(!app->gameOnly&&(!app->hostSmokeReport.empty()||!app->areaSmokeReport.empty()||!app->restartSmokeReport.empty()))app->GameNotice(reinterpret_cast<HWND>(w),false,static_cast<unsigned>(l));return 0;
         case AreaRequestMessage:if(app->gameOnly)app->BeginArea(static_cast<unsigned>(w),static_cast<unsigned>(l));return 0;
         case AreaReplyMessage:if(!app->gameOnly)app->AreaReply(reinterpret_cast<HWND>(w),static_cast<unsigned>(static_cast<UINT_PTR>(l)>>16),static_cast<bhl::AreaResult>(static_cast<unsigned>(l)&65535));return 0;
-        case AreaCapabilityMessage:for(auto& g:app->gameProcesses)if(g.panel==reinterpret_cast<HWND>(w))g.areaCapable=l==4;return 0;
+        case AreaCapabilityMessage:for(auto& g:app->gameProcesses)if(g.panel==reinterpret_cast<HWND>(w))g.areaCapable=l==5;return 0;
         case FixtureAreaMessage:if(!app->areaSmokeReport.empty())for(auto& g:app->gameProcesses)if(g.panel==reinterpret_cast<HWND>(w)) {g.fixtureArea=static_cast<unsigned>(l)&255;g.fixtureRequests=static_cast<unsigned>(l)>>8;}return 0;
         case GameFocusMessage:if(app->controller)app->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);return 0;
         case EcoRateMessage:{
@@ -1145,7 +1141,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
             g.ecoCapable=true;
             if(g.child)PostMessageW(g.child,EcoModeMessage,app->ecoMode,0);
         }return 0;
-        case GameVisibilityMessage:if(app->gameOnly&&app->controller){app->controller->put_IsVisible(app->areaActive||w!=0);if(w)app->Resize();}return 0;
+        case GameVisibilityMessage:if(app->gameOnly&&app->controller){app->controller->put_IsVisible(w!=0);if(w)app->Resize();}return 0;
         case WM_CLOSE: app->Close(); DestroyWindow(window); return 0;
         case WM_DESTROY: PostQuitMessage(0); return 0;
         }
@@ -1264,7 +1260,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = className.c_str();
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION); wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
             RegisterClassExW(&wc);
-            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.8";
+            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.9";
             RECT hostBounds{};if(app.hostWindow)GetClientRect(app.hostWindow,&hostBounds);
             DWORD style=app.hostWindow ? WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(0,wc.lpszClassName,windowTitle.c_str(),style,

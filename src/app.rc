@@ -14,4 +14,6 @@
 109 RCDATA "inventory_view.html"
 110 RCDATA "inventory_fixture.js"
 111 RCDATA "character_preset.js"
+112 RCDATA "game_runtime.js"
+113 RCDATA "area_fixture.js"
 201 RCDATA "launcher-public-key.blob"
