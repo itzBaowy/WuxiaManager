@@ -32,7 +32,7 @@ Máy phát triển: Visual Studio 2022 Build Tools, C++ desktop x64, Windows SDK
 
 ```powershell
 # Trong thư mục project đã sửa mã nguồn, dùng phiên bản mới chưa từng phát hành:
-.\tools\Publish-Release.ps1 -Version 1.11.7
+.\tools\Publish-Release.ps1 -Version 1.11.8
 ```
 
 Lệnh đổi version, build, chạy kiểm tra native, ký bản cập nhật, tạo ZIP và tải lên một draft Release; chỉ công bố sau khi đủ bốn asset. Cần giữ nguyên khóa ký đã dùng cho launcher đầu tiên. Không tạo khóa mới mỗi lần build. Mã nguồn được commit/push riêng bằng Git; lệnh phát hành chỉ tải binary/assets, không tự commit các sửa đổi của bạn.
@@ -75,8 +75,8 @@ Chọn chế độ ở thanh công cụ. Manager áp dụng cho các phiên đan
 
 ## Phạm vi game
 
-Bản **1.11.4** bỏ chặn mã build cho **Đổi khu tất cả**. Game thay hash hoặc bỏ/đổi định dạng khai báo build sẽ không buộc cập nhật Manager chỉ để mở nút đổi khu. Giữ request cũ, kiểm tra đúng trang game, nhân vật đã vào thế giới, canvas hợp lệ, một WebSocket đang kết nối và cooldown. Chỉ báo thành công sau khi đọc được khu đích ổn định trên HUD. Combat và các điều kiện server vẫn áp dụng. Xem [cơ chế đổi khu không khóa build](docs/area-without-build-gate.md) và [đối chiếu mã build 93e26b68c056](docs/area-93e26b68c056.md).
+Từ **1.11.7**, **Đổi khu tất cả** gửi một yêu cầu trên mỗi phiên đã vào thế giới và có kết nối game sẵn sàng. Manager bỏ qua việc đọc số khu trên màn hình cả trước và sau khi gửi. Trạng thái **Đã gửi yêu cầu** xuất hiện khi WebSocket của phiên đã nhận lệnh gửi. Máy chủ quyết định việc chuyển khu. Mỗi phiên có thời gian chờ 60 giây giữa hai lần gửi.
 
-Không tự kết luận mọi build tương lai có cùng protocol. Nếu server đổi protocol hoặc HUD, báo lỗi/chưa xác nhận theo kết quả hiện tại; không báo thành công chỉ vì đã gửi request. Chưa hoàn tất kiểm thử đổi khu thật trên 001/002 ở build game mới do người dùng yêu cầu dừng điều khiển giao diện. Bản 1.11.5 hỗ trợ giới hạn FPS và giảm vẽ WebGL trên build `93e26b68c056`. Chưa đo lại tải hoặc kiểm thử trên VPS.
+Việc gửi yêu cầu đổi khu không phụ thuộc mã build. Bản 1.11.5 hỗ trợ giới hạn FPS và giảm vẽ WebGL trên build `93e26b68c056`. Xem [kết quả kiểm thử](VERIFICATION.md).
 
 Tài liệu API được dùng: [WinHTTP redirect/TLS options](https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags), [BCryptVerifySignature](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptverifysignature), [GitHub Releases API](https://docs.github.com/en/rest/releases/releases).

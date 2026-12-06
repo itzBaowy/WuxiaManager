@@ -16,16 +16,16 @@ test('area readiness allows new and absent build metadata while requiring the en
   w.BhlBuilds={supports:()=>false};
   for(const metadata of ['var build="93e26b68c056";','const build="ffffffffffff";','let build="new-format";','']){
     w.document.scripts[0].textContent=metadata;
-    assert.equal(w.bhlAreaView(),'READY|1024|768');
+    assert.equal(w.bhlAreaView(),'READY');
   }
   w.performance.getEntriesByName=()=>[];assert.equal(w.bhlAreaView(),'NOT_WORLD');
   const other=page('https://example.com/play/');assert.equal(other.bhlAreaView(),'NOT_WORLD');
   const wrongPath=page('https://bathoangluc.online/play/other');assert.equal(wrongPath.bhlAreaView(),'NOT_WORLD');
 });
-test('area readiness rejects character-selection routes, hidden pages and shifted canvases',()=>{
+test('area readiness requires the play route but works for hidden cards without a visible canvas',()=>{
   const login=page('https://bathoangluc.online/tai-khoan.html');assert.equal(login.bhlAreaView(),'NOT_WORLD');
-  const hidden=page();Object.defineProperty(hidden.document,'hidden',{value:true});assert.equal(hidden.bhlAreaView(),'HIDDEN');
+  const hidden=page();Object.defineProperty(hidden.document,'hidden',{value:true});assert.equal(hidden.bhlAreaView(),'READY');
   const shifted=page();shifted.document.querySelector('canvas').getBoundingClientRect=()=>({left:5,top:0,width:1024,height:768});
-  assert.equal(shifted.bhlAreaView(),'NOT_WORLD');
-  const missing=page();missing.document.querySelector('canvas').remove();assert.equal(missing.bhlAreaView(),'NOT_WORLD');
+  assert.equal(shifted.bhlAreaView(),'READY');
+  const missing=page();missing.document.querySelector('canvas').remove();assert.equal(missing.bhlAreaView(),'READY');
 });

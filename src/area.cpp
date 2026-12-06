@@ -21,14 +21,16 @@ unsigned ParseArea(const std::wstring& text) {
 }
 std::wstring AreaResultText(AreaResult r) {
     switch(r){
+    case AreaResult::Sent:return L"Đã gửi yêu cầu";
+    case AreaResult::SendFailed:return L"Gửi yêu cầu thất bại";
     case AreaResult::Pending:return L"Đang đổi khu";
     case AreaResult::Success:return L"Đã đổi khu";
     case AreaResult::Already:return L"Đã ở khu cần đến";
     case AreaResult::NotWorld:return L"Chưa vào nhân vật";
     case AreaResult::Blocked:return L"Game đang chặn đổi khu";
     case AreaResult::Unreadable:return L"Chưa đọc được bảng khu";
-    case AreaResult::Timeout:return L"Chưa xác nhận đổi khu";
-    case AreaResult::Unsupported:return L"Cần mở lại bằng bản 1.7";
+    case AreaResult::Timeout:return L"Chưa nhận được kết quả gửi";
+    case AreaResult::Unsupported:return L"Mở lại phiên bằng Manager hiện tại";
     case AreaResult::Busy:return L"Game đang bận";
     case AreaResult::Cancelled:return L"Đã hủy";
     case AreaResult::WrongBuild:return L"Build game chưa hỗ trợ";

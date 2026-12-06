@@ -36,7 +36,7 @@ globalThis.createBhlAreaTransport = function createBhlAreaTransport(Socket, view
   function change(area) {
     let packet;try { packet=encode(area); }catch {return 'INVALID_AREA';}
     const state=view();
-    if(!state.startsWith('READY|'))return state;
+    if(state!=='READY')return state;
     const open=[...sockets].filter(s=>allowed(s)&&s.readyState===1);
     if(open.length!==1)return open.length?'AMBIGUOUS_SOCKET':'NO_SOCKET';
     if(last && clock()-last<60000)return 'COOLDOWN';

@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const source=await readFile(new URL('../src/area_transport.js',import.meta.url),'utf8');
 function setup(){
-  const frames=[];let now=100000,world='READY|1024|640';
+  const frames=[];let now=100000,world='READY';
   class Socket{constructor(url){this.url=url;this.readyState=1;}send(data){frames.push(Array.from(data));}}
   const ctx=vm.createContext({URL,Uint8Array,ArrayBuffer,Date});vm.runInContext(source,ctx);
   const transport=ctx.createBhlAreaTransport(Socket,()=>world,{clock:()=>now});
@@ -44,7 +44,7 @@ test('uses one existing socket and sends once; immediate retry is blocked',()=>{
 });
 test('wrong world, closed sockets and ambiguous sessions do not transmit',()=>{
   const s=setup();s.state('NOT_WORLD');assert.equal(s.transport.change(17),'NOT_WORLD');assert.equal(s.frames.length,0);
-  s.state('READY|1024|640');s.socket.readyState=3;assert.equal(s.transport.change(17,'build'),'NO_SOCKET');
+  s.state('READY');s.socket.readyState=3;assert.equal(s.transport.change(17,'build'),'NO_SOCKET');
   s.socket.readyState=1;const other=new s.Socket('wss://bathoangluc.online/ws');other.send(new Uint8Array([15,1]));s.frames.length=0;
   assert.equal(s.transport.change(17,'build'),'AMBIGUOUS_SOCKET');assert.equal(s.frames.length,0);
 });
