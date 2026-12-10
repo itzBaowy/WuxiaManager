@@ -59,7 +59,16 @@ globalThis.bhlMapTravelByName=(name,area)=>{
 
 let fixtureBossMoved=false;
 globalThis.BhlBossWatch={
-  poll:()=>fixtureBossMoved?'HERE|9|4':'FOUND|9|4',
-  enter:()=>{fixtureBossMoved=true;return 'SENT|9|4';},
+  board:(map,epoch)=>{
+    if(map!==2)return 'OTHER';
+    if(fixtureScout||fixtureBossMoved)
+      chrome.webview.postMessage('BHL_BOSS_BOARD|'+epoch+'|'+map+'|'+(fixtureScout?'8':'0'));
+    return '';
+  },
+  follow:(map,area)=>{
+    if(map!==2||area!==4)return 'BLOCKED';
+    if(fixtureBossMoved)return 'HERE|2|4';
+    fixtureBossMoved=true;return 'SENT|2|4';
+  },
   reset:()=>{fixtureBossMoved=false;}
 };

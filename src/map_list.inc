@@ -52,6 +52,7 @@ void RefreshMapList(int index) {
     }
     SendMessageW(mapSelect,CB_SETCURSEL,index,0);
     PickSavedMap();
+    RefreshBossMaps();
     EnableWindow(mapAdd,mapListWritable);
     EnableWindow(mapEdit,mapListWritable&&!savedMaps.empty());
     EnableWindow(mapDelete,mapListWritable&&!savedMaps.empty());

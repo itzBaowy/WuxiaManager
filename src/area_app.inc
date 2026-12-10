@@ -60,7 +60,7 @@ void FinishArea(bhl::AreaResult result,const std::wstring& reason={}) {
     if(!areaReport.empty()){
         auto escaped=bhl::JsString(reason.empty()?bhl::AreaResultText(result):reason);std::string ascii;for(auto c:escaped)ascii+=static_cast<char>(c);
         std::ofstream out(areaReport,std::ios::binary);
-        out<<"{\"version\":\"1.11.16\",\"targetArea\":"<<areaTarget
+        out<<"{\"version\":\"1.11.17\",\"targetArea\":"<<areaTarget
            <<",\"directRequest\":false,\"selectedInGameUI\":"<<(result==bhl::AreaResult::Selected?"true":"false")
            <<",\"confirmed\":false,\"result\":"<<static_cast<unsigned>(result)<<",\"message\":"<<ascii<<"}\n";
     }
@@ -111,20 +111,20 @@ void PollArea() {
 void StartAreaFixture() {
     // Run the production selection bridge in both WebViews against a local game model.
     auto page=L"<!doctype html><title>Local game picker fixture</title><script>"+FillSource(104)
-        +L"\n"+FillSource(113)+L"</script>";
+        +L"\nglobalThis.fixtureScout="+(startupLoginCard==L"fixture_one"?L"true":L"false")+L";\n"+FillSource(113)+L"</script>";
     web->NavigateToString(page.c_str());
     SetTimer(window,4,250,nullptr);
 }
 void WriteAreaSmoke(bool passed) {
     std::ofstream out(areaSmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.16\",\"passed\":"<<(passed?"true":"false")
-        <<",\"localFixtureOnly\":true,\"areas\":[";
-    for(size_t i=0;i<gameProcesses.size();++i){if(i)out<<',';out<<gameProcesses[i].fixtureArea;}
-    out<<"],\"selectionCounts\":[";for(size_t i=0;i<gameProcesses.size();++i){if(i)out<<',';out<<gameProcesses[i].fixtureRequests;}out<<"]}\n";out.close();PostMessageW(window,WM_CLOSE,0,0);
+    out<<"{\"version\":\"1.11.17\",\"passed\":"<<(passed?"true":"false")
+        <<",\"localFixtureOnly\":true,\"bossDispatchToLastReplyMs\":"<<smokeLastResponseMs<<",\"bossReplies\":"<<smokeBossReplies<<",\"areas\":[";
+    for(size_t i=0;i<std::min<size_t>(2,gameProcesses.size());++i){if(i)out<<',';out<<gameProcesses[i].fixtureArea;}
+    out<<"],\"selectionCounts\":[";for(size_t i=0;i<std::min<size_t>(2,gameProcesses.size());++i){if(i)out<<',';out<<gameProcesses[i].fixtureRequests;}out<<"]}\n";out.close();PostMessageW(window,WM_CLOSE,0,0);
 }
 void PollAreaSmoke() {
     if(GetTickCount64()-hostSmokeStarted>65000){WriteAreaSmoke(false);return;}
-    if(gameProcesses.size()!=2)return;
+    if(gameProcesses.size()<2)return;
     auto&a=gameProcesses[0];auto&b=gameProcesses[1];
     if(areaSmokeStage==0&&a.child&&b.child&&a.areaCapable&&b.areaCapable&&a.ticks>2&&b.ticks>2){
         focusedGame=0;Resize(); // The other fixture remains a background card.
@@ -156,9 +156,19 @@ void PollAreaSmoke() {
         }
         disk.clear();
         if(!ReadMapList(disk)||!disk.empty()||bossEnabled){WriteAreaSmoke(false);return;}
-        SendMessageW(bossToggle,BM_CLICK,0,0);areaSmokeStage=6;
-    }else if(areaSmokeStage==6&&a.bossLabel.find(L"đang ở đây")!=std::wstring::npos&&b.bossLabel.find(L"đang ở đây")!=std::wstring::npos){
+        for(auto card:{L"fixture_three",L"fixture_four",L"fixture_five",L"fixture_six"}){
+            accounts.push_back({card,L"",L"LocalFixture_123!"});
+            selected=static_cast<int>(accounts.size())-1;StartGame();
+        }
+        areaSmokeStage=6;
+    }else if(areaSmokeStage==6&&gameProcesses.size()==6&&
+             std::all_of(gameProcesses.begin(),gameProcesses.end(),[](auto& g){return g.child&&g.bossCapable&&g.ticks>2;})){
+        SendMessageW(bossToggle,BM_CLICK,0,0);areaSmokeStage=7;
+    }else if(areaSmokeStage==7&&std::all_of(gameProcesses.begin(),gameProcesses.end(),[](auto& g){
+        return g.bossLabel.find(L"đang ở đây")!=std::wstring::npos;
+    })){
         SendMessageW(bossToggle,BM_CLICK,0,0);
-        WriteAreaSmoke(!bossEnabled&&a.bossLabel.empty()&&b.bossLabel.empty());
+        WriteAreaSmoke(!bossEnabled&&smokeBossReplies==6&&std::all_of(gameProcesses.begin(),gameProcesses.end(),
+            [](auto& g){return g.bossLabel.empty();}));
     }
 }

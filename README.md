@@ -18,11 +18,11 @@ Manager lưu danh sách trên máy trong tệp `travel-maps.dat` ở thư mục 
 
 ## Tự vào khu boss
 
-Trong **Màn hình game**, bật **Tự vào khu boss** để mỗi card theo dõi bảng khu trên bản đồ của nhân vật. Tùy chọn mặc định tắt và được lưu cho lần mở Manager sau.
+Trong **Màn hình game**, chọn map ở ô cạnh **Tự vào khu boss**. Mặc định là **Liệt Dương Sa Mạc**. Đưa các card đến đó bằng **Truyền tống tất cả**, rồi bật **Tự vào khu boss**. Manager lưu lựa chọn cho lần khởi động sau.
 
-Nếu khu hiện tại có đầu lâu, card ở lại. Nếu có nhiều khu khác có đầu lâu, card chọn khu có số nhỏ nhất mà game cho vào. Card kiểm tra lại dấu boss ngay trước khi gửi, tôn trọng combat, khu đầy và thời gian chờ của game. Khi bạn mở bảng chọn khu để thao tác tay, Manager nhường thao tác cho bạn. Có thể tắt tùy chọn ngay trong lúc theo dõi.
+Ngay khi một card nhận bảng khu mới có đầu lâu, Manager phát cùng một khu đích tới tất cả card. Card đang ở map đã chọn gọi hàm đổi khu của game dù bảng khu riêng chưa kịp cập nhật. Card đang ở khu đích giữ nguyên vị trí, còn card ở map khác tiếp tục chờ. Nếu có nhiều đầu lâu mới trong cùng bản cập nhật, Manager chọn khu mới có số nhỏ nhất. Combat, khu đầy, thời gian chờ và thứ tự xử lý thuộc về game.
 
-Nhãn **đã gửi** cho biết client đã nhận thao tác. **Đang ở đây** chỉ hiện sau khi bảng khu cho biết nhân vật đang ở khu có boss. Nhật ký `boss-observations.tsv` trong thư mục dữ liệu lưu giờ máy, tên card, ID map và khu boss được chọn khi phát hiện. Biểu tượng đầu lâu chỉ xác nhận có boss trong khu.
+Manager theo dõi thay đổi theo khung hình game và có nhịp kiểm tra dự phòng 125 ms cho card chạy nền. **Đã gửi** là trạng thái client nhận thao tác. **Đang ở đây** là trạng thái client đã ở khu đích. Nhật ký `boss-observations.tsv` trong thư mục dữ liệu ghi giờ máy, tên card, ID map và khu được xử lý.
 
 ## Dùng trên máy/VPS
 

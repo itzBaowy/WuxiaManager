@@ -1,75 +1,178 @@
-HWND bossToggle{};
+HWND bossToggle{},bossMapSelect{};
 bool bossEnabled=false,bossPending=false;
-unsigned bossGeneration=0;
-enum class BossState : unsigned { Clear, World, Stale, Unsupported, Found, Sent, Here, Blocked, Busy };
+unsigned bossGeneration=1,groupArea=0,bossWave=0;
+int bossMap=2;
+LARGE_INTEGER smokeSignalAt{};
+double smokeLastResponseMs=0;
+unsigned smokeBossReplies=0;
+enum class BossState : unsigned { Clear, World, Stale, Unsupported, Found, Sent, Here, Blocked, Busy, Other };
+static constexpr ULONG_PTR BossBoardTag=0x42484244;
+struct BossBoard { unsigned epoch; int map; uint64_t mask; };
+void ReadBossSettings(){
+    if(!areaSmokeReport.empty())return;
+    std::ifstream in(folder/L"boss-watch.txt");int enabled=0,storedMap=2;
+    if(in>>enabled)bossEnabled=enabled==1;
+    if(in>>storedMap&&storedMap>=0&&storedMap<INT_MAX)bossMap=storedMap;
+}
+void RefreshBossMaps(){
+    if(!bossMapSelect)return;
+    SendMessageW(bossMapSelect,CB_RESETCONTENT,0,0);
+    auto add=[&](int id,const wchar_t* label){
+        auto index=SendMessageW(bossMapSelect,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label));
+        if(index<0)return;
+        SendMessageW(bossMapSelect,CB_SETITEMDATA,index,id);
+        if(id==bossMap)SendMessageW(bossMapSelect,CB_SETCURSEL,index,0);
+    };
+    for(auto& d:destinations)add(d.id,d.name);
+    for(auto& m:savedMaps)if(std::none_of(std::begin(destinations),std::end(destinations),
+        [&](auto& d){return d.id==m.id;}))add(m.id,m.name.c_str());
+    if(SendMessageW(bossMapSelect,CB_GETCURSEL,0,0)==CB_ERR){
+        SendMessageW(bossMapSelect,CB_SETCURSEL,2,0);SelectBossMap();
+    }
+}
+void UseBossDestination(){
+    if(!mapInput||!mapSelect)return;
+    const auto match=std::find_if(savedMaps.begin(),savedMaps.end(),[this](const auto& m){return m.id==bossMap;});
+    const auto index=match==savedMaps.end()?-1:static_cast<int>(match-savedMaps.begin());
+    SendMessageW(mapSelect,CB_SETCURSEL,index,0);
+    SetWindowTextW(mapInput,Text(bossMapSelect).c_str());
+}
+void SelectBossMap(){
+    auto i=SendMessageW(bossMapSelect,CB_GETCURSEL,0,0);
+    if(i==CB_ERR)return;
+    bossMap=static_cast<int>(SendMessageW(bossMapSelect,CB_GETITEMDATA,i,0));
+    UseBossDestination();ToggleBossWatch();
+}
 void SyncBossMode(GameProcess& g){
-    if(g.child&&g.bossCapable)PostMessageW(g.child,BossModeMessage,reinterpret_cast<WPARAM>(window),bossEnabled);
+    if(!g.child||!g.bossCapable)return;
+    const UINT_PTR config=(static_cast<UINT_PTR>(bossGeneration)<<32)|(bossEnabled?static_cast<unsigned>(bossMap)+1:0);
+    PostMessageW(g.child,BossModeMessage,reinterpret_cast<WPARAM>(window),static_cast<LPARAM>(config));
 }
 void ToggleBossWatch(){
     bossEnabled=SendMessageW(bossToggle,BM_GETCHECK,0,0)==BST_CHECKED;
+    ++bossGeneration;groupArea=0;
+    const auto label=Text(bossMapSelect);
+    if(bossEnabled)UseBossDestination();
     for(auto& g:gameProcesses)if(g.active&&!g.stopping){
+        g.bossMask=0;g.bossBoardAt=0;
         SyncBossMode(g);
         g.seenBossMap=-1;g.seenBossArea=0;
-        g.bossLabel=bossEnabled?(g.bossCapable?L" · chờ bảng khu":L" · chờ phiên hỗ trợ boss"):L"";
+        g.bossLabel=bossEnabled?(g.bossCapable?L" · chờ bảng khu":L" · cần mở lại card"):L"";
         RefreshGameLabel(g);
     }
     if(!areaSmokeReport.empty())return;
-    std::ofstream out(folder/L"boss-watch.txt");out<<(bossEnabled?1:0);out.close();
-    Status(!out?L"Đã áp dụng nhưng chưa lưu được tùy chọn boss.":bossEnabled?
-        L"Đang theo dõi khu có boss trên bản đồ của từng card.":L"Đã tắt tự vào khu boss.");
+    std::ofstream out(folder/L"boss-watch.txt");out<<(bossEnabled?1:0)<<' '<<bossMap;out.close();
+    Status(!out?L"Chưa lưu được tùy chọn boss.":bossEnabled?
+        L"Đang theo dõi boss trên "+label+L" cho tất cả card.":L"Đã lưu map theo dõi. Tự vào khu boss đang tắt.");
 }
-void SetChildBossMode(bool enabled){
-    if(bossEnabled==enabled)return;
-    ++bossGeneration;bossEnabled=enabled;bossPending=false;
+void SetChildBossMode(UINT_PTR config){
+    const unsigned epoch=static_cast<unsigned>(config>>32),encoded=static_cast<unsigned>(config);
+    if(!epoch||encoded>INT_MAX)return;
+    if(epoch==bossGeneration&&bossEnabled==(encoded!=0)&&(!encoded||bossMap==static_cast<int>(encoded-1)))return;
+    bossGeneration=epoch;bossEnabled=encoded!=0;bossPending=false;bossWave=groupArea=0;
+    if(encoded)bossMap=static_cast<int>(encoded-1);
     KillTimer(window,13);
     if(web)web->ExecuteScript(L"globalThis.BhlBossWatch?.reset()",nullptr);
-    if(enabled)SetTimer(window,13,1500,nullptr);
+    if(bossEnabled){SetTimer(window,13,125,nullptr);PollBossWatch(0);}
 }
-void PollBossWatch(bool enter){
-    if(!bossEnabled||bossPending||!web||closing||busy||areaActive)return;
-    auto epoch=bossGeneration;
-    bossPending=true;
-    auto hr=web->ExecuteScript(enter?L"globalThis.BhlBossWatch?.enter()":L"globalThis.BhlBossWatch?.poll()",
-        Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this,epoch,enter](HRESULT error,LPCWSTR raw)->HRESULT{
+void FollowBoss(unsigned choice){
+    const unsigned area=choice&255;
+    if(area>50)return;
+    groupArea=area;bossWave=choice>>8;
+    if(area)PollBossWatch(area);
+}
+void SendBossBoard(uint64_t mask){
+    BossBoard board{bossGeneration,bossMap,mask};
+    COPYDATASTRUCT msg{BossBoardTag,sizeof(board),&board};DWORD_PTR result=0;
+    SendMessageTimeoutW(GetAncestor(hostWindow,GA_ROOT),WM_COPYDATA,reinterpret_cast<WPARAM>(hostWindow),
+        reinterpret_cast<LPARAM>(&msg),SMTO_ABORTIFHUNG|SMTO_BLOCK,250,&result);
+}
+void ReportBossMask(const wchar_t* start){
+    if(!hostWindow||!IsWindow(hostWindow)||!bossEnabled||closing)return;
+    wchar_t* end=nullptr;const auto mask=wcstoull(start,&end,16);
+    if(end!=start&&!*end&&mask<(1ULL<<50))SendBossBoard(mask);
+}
+void PollBossWatch(unsigned area){
+    if(!bossEnabled||!web||closing)return;
+    if(!area&&(bossPending||busy||areaActive))return;
+    const unsigned epoch=bossGeneration,wave=bossWave;
+    std::wstring script=area?L"globalThis.BhlBossWatch?.follow("+std::to_wstring(bossMap)+L","+std::to_wstring(area)+L","+std::to_wstring(wave)+L")"
+                            :L"globalThis.BhlBossWatch?.board("+std::to_wstring(bossMap)+L","+std::to_wstring(bossGeneration)+L")";
+    if(!area)bossPending=true;
+    auto hr=web->ExecuteScript(script.c_str(),Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
+        [this,epoch,area,wave](HRESULT error,LPCWSTR raw)->HRESULT{
             if(epoch!=bossGeneration||closing)return S_OK;
-            bossPending=false;
+            if(!area)bossPending=false;
+            if(!bossEnabled||!IsWindow(hostWindow))return S_OK;
             const auto value=SUCCEEDED(error)&&raw?bhl::JsonStringValue(raw):L"UNSUPPORTED";
-            if(value.empty()||!bossEnabled||!IsWindow(hostWindow))return S_OK;
-            auto state=BossState::Unsupported;
-            const auto sep=value.find(L'|');
-            auto text=value.substr(0,sep);
-            if(text==L"CLEAR")state=BossState::Clear;
-            else if(text==L"WORLD")state=BossState::World;
-            else if(text==L"STALE")state=BossState::Stale;
-            else if(text==L"BLOCKED")state=BossState::Blocked;
-            else if(text==L"BUSY")state=BossState::Busy;
-            else if(text==L"FOUND")state=BossState::Found;
-            else if(text==L"HERE")state=BossState::Here;
-            else if(text==L"SENT")state=BossState::Sent;
-            unsigned map=0,area=0;
-            if(sep!=std::wstring::npos){
-                wchar_t* end=nullptr;const auto* start=value.c_str()+sep+1;
-                long id=wcstol(start,&end,10);
-                if(end==start||*end!=L'|'||id<0||id==LONG_MAX)return S_OK;
-                start=end+1;long shard=wcstol(start,&end,10);
-                if(end==start||*end||shard<1||shard>50)return S_OK;
-                map=static_cast<unsigned>(id);area=static_cast<unsigned>(shard);
+            if(value.starts_with(L"BOARD|")){
+                ReportBossMask(value.c_str()+6);
+            }else if(!value.empty()&&(!area||(area==groupArea&&wave==bossWave))){
+                const auto state=value.substr(0,value.find(L'|'));
+                BossState result=BossState::Unsupported;
+                if(state==L"WORLD")result=BossState::World;
+                else if(state==L"OTHER")result=BossState::Other;
+                else if(state==L"STALE")result=BossState::Stale;
+                else if(state==L"BLOCKED")result=BossState::Blocked;
+                else if(state==L"BUSY")result=BossState::Busy;
+                else if(state==L"HERE")result=BossState::Here;
+                else if(state==L"SENT")result=BossState::Sent;
+                const UINT_PTR packet=(static_cast<UINT_PTR>(epoch)<<32)|(area<<8)|static_cast<unsigned>(result);
+                PostMessageW(GetAncestor(hostWindow,GA_ROOT),BossNoticeMessage,reinterpret_cast<WPARAM>(hostWindow),static_cast<LPARAM>(packet));
             }
-            const UINT_PTR packet=(static_cast<UINT_PTR>(map)<<32)|(area<<8)|static_cast<unsigned>(state);
-            PostMessageW(GetAncestor(hostWindow,GA_ROOT),BossNoticeMessage,reinterpret_cast<WPARAM>(hostWindow),static_cast<LPARAM>(packet));
-            if(!enter&&state==BossState::Found&&area)PollBossWatch(true);
             return S_OK;
         }).Get());
-    if(FAILED(hr))bossPending=false;
+    if(FAILED(hr)&&!area)bossPending=false;
+}
+void SendGroupArea(GameProcess& g){
+    if(!g.active||g.stopping||!g.bossCapable||!IsWindow(g.child))return;
+    const UINT_PTR packet=(static_cast<UINT_PTR>(bossGeneration)<<32)|(bossWave<<8)|groupArea;
+    PostMessageW(g.child,BossTargetMessage,reinterpret_cast<WPARAM>(window),static_cast<LPARAM>(packet));
+}
+BOOL AcceptBossBoard(HWND panel,const COPYDATASTRUCT* data){
+    if(!bossEnabled||!data->lpData||data->cbData!=sizeof(BossBoard))return FALSE;
+    const auto& board=*static_cast<const BossBoard*>(data->lpData);
+    if(board.epoch!=bossGeneration||board.map!=bossMap||board.mask>=(1ULL<<50))return FALSE;
+    auto source=std::find_if(gameProcesses.begin(),gameProcesses.end(),[&](auto& g){
+        return g.active&&!g.stopping&&g.bossCapable&&g.panel==panel;
+    });
+    if(source==gameProcesses.end())return FALSE;
+    const auto now=GetTickCount64();
+    uint64_t before=0,others=0;
+    for(auto& g:gameProcesses)if(g.active&&!g.stopping&&g.bossBoardAt&&now-g.bossBoardAt<=20000){
+        before|=g.bossMask;
+        if(g.panel!=panel)others|=g.bossMask;
+    }
+    source->bossBoardAt=now;source->bossMask=board.mask;
+    const auto current=others|board.mask,added=current&~before;
+    const auto previous=groupArea;
+    if(added||!groupArea||!(current&(1ULL<<(groupArea-1)))){
+        const auto choices=added?added:current;
+        groupArea=choices?static_cast<unsigned>(std::countr_zero(choices))+1:0;
+    }
+    if(groupArea!=previous){
+        bossWave=bossWave%0xffffff+1;
+        if(!areaSmokeReport.empty()&&groupArea)QueryPerformanceCounter(&smokeSignalAt);
+        for(auto& g:gameProcesses)SendGroupArea(g);
+    }else if(groupArea)SendGroupArea(*source); // Fresh board also lets a previously blocked card retry.
+    if(!groupArea){source->bossLabel=L" · chưa thấy boss";source->seenBossArea=0;RefreshGameLabel(*source);}
+    return TRUE;
 }
 void BossNotice(HWND panel,UINT_PTR packet){
     if(!bossEnabled||gameOnly)return;
     auto state=static_cast<BossState>(packet&255);
     const unsigned area=(packet>>8)&255;
-    const int map=static_cast<int>(packet>>32);
+    if(static_cast<unsigned>(packet>>32)!=bossGeneration||(area&&area!=groupArea))return;
+    const int map=bossMap;
     for(auto& g:gameProcesses)if(g.active&&g.bossCapable&&g.panel==panel){
         std::wstring label;
-        if(area>0&&area<=50&&map>=0){
+        if(state==BossState::Other||state==BossState::World){g.bossMask=0;g.bossBoardAt=0;}
+        if(area>0&&area<=50&&(state==BossState::Sent||state==BossState::Here||state==BossState::Blocked)){
+            if(state==BossState::Sent&&smokeSignalAt.QuadPart&&!areaSmokeReport.empty()){
+                LARGE_INTEGER tick{},freq{};QueryPerformanceCounter(&tick);QueryPerformanceFrequency(&freq);
+                smokeLastResponseMs=1000.0*(tick.QuadPart-smokeSignalAt.QuadPart)/freq.QuadPart;
+                ++smokeBossReplies;
+            }
             SYSTEMTIME t{};GetLocalTime(&t);
             wchar_t clockText[32];swprintf_s(clockText,L"%04u-%02u-%02u %02u:%02u:%02u",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);
             if(g.seenBossMap!=map||g.seenBossArea!=static_cast<int>(area)){
@@ -87,6 +190,7 @@ void BossNotice(HWND panel,UINT_PTR packet){
             if(state==BossState::Sent)label+=L" · đã gửi";
             if(state==BossState::Blocked)label+=L" · đang bị chặn";
         }else if(state==BossState::Clear){label=L" · chưa thấy boss";g.seenBossMap=-1;g.seenBossArea=0;}
+        else if(state==BossState::Other)label=L" · chờ đến map đã chọn";
         else if(state==BossState::World){label=L" · chờ vào map";g.seenBossMap=-1;g.seenBossArea=0;}
         else if(state==BossState::Stale)label=L" · chờ bảng khu mới";
         else if(state==BossState::Busy)label=L" · đang mở bảng khu";

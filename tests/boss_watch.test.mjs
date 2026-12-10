@@ -26,7 +26,7 @@ function card(){
     bhlAreaBinding:()=>area,bhlCreateGameBinding:()=>()=>({slots:s,offsets:o}),BhlGameRuntime:{findApp:()=>64}};
   vm.runInNewContext(source,ctx);
   const api=ctx.BhlBossWatch;
-  return {api,requests,moves,bytes,rows,view,put,world:v=>ready=v,open:v=>opened=v,block:v=>blocked=v,
+  return {api,window:ctx.window,requests,moves,bytes,rows,view,put,world:v=>ready=v,open:v=>opened=v,block:v=>blocked=v,moveResult:v=>moveOk=v,
     mark:(i,v=1)=>bytes[rows[i]+26]=v,advance:n=>t+=n,
     fresh:()=>{t+=100;put(view+56,t);return api.poll();}};
 }
@@ -63,4 +63,39 @@ test('a changed but incomplete board times out and a later valid response recove
   const c=card();c.mark(1);c.api.poll();c.bytes[c.view+50]=1;assert.equal(c.fresh(),'');
   c.advance(8500);assert.equal(c.api.poll(),'STALE');c.advance(8000);c.api.poll();
   assert.equal(c.requests.length,2);c.bytes[c.view+50]=0;assert.equal(c.fresh(),'FOUND|2|2');
+});
+test('group scout reports all skulls on the selected map and never moves during observation',()=>{
+  const c=card();c.mark(0);c.mark(2);
+  assert.equal(c.api.board(2),'');
+  c.put(c.view+56,24);assert.equal(c.api.board(2),'BOARD|5');
+  c.advance(1100);assert.equal(c.api.board(9),'OTHER');
+  assert.deepEqual(c.moves,[]);assert.equal(c.requests.length,1);
+});
+test('group follower can act before its own skull update, once, only on the matching map',()=>{
+  const c=card();
+  assert.equal(c.api.follow(9,3),'OTHER');
+  assert.equal(c.api.follow(2,51),'STALE');
+  c.put(c.view+52,0);c.open(true);
+  assert.equal(c.api.follow(2,3),'SENT|2|3');
+  assert.equal(c.api.follow(2,3),'SENT|2|3');assert.deepEqual(c.moves,[2]);
+  c.put(c.view+16,2);assert.equal(c.api.follow(2,3),'HERE|2|3');
+  c.world(false);assert.equal(c.api.follow(2,2),'OTHER');assert.deepEqual(c.moves,[2]);
+});
+
+test('a rendered shard update wakes the host once and disabling cancels the frame subscription',()=>{
+  const c=card(),frames=new Map(),messages=[];let next=0;
+  c.window.requestAnimationFrame=cb=>{frames.set(++next,cb);return next;};
+  c.window.cancelAnimationFrame=id=>frames.delete(id);
+  c.window.chrome={webview:{postMessage:message=>messages.push(message)}};
+  function frame(){const [id,run]=frames.entries().next().value;frames.delete(id);run();}
+  c.api.board(2,7);c.mark(1);c.put(c.view+56,11);frame();frame();
+  assert.deepEqual(messages,['BHL_BOSS_BOARD|7|2|2']);assert.equal(c.api.board(2,7),'');
+  c.api.reset();assert.equal(frames.size,0);
+});
+
+test('client rejection is reported and a new group wave can request the same shard immediately',()=>{
+  const c=card();c.moveResult(false);assert.equal(c.api.follow(2,2,1),'BLOCKED|2|2');
+  c.moveResult(true);assert.equal(c.api.follow(2,2,1),'SENT|2|2');
+  assert.equal(c.api.follow(2,2,1),'SENT|2|2');assert.deepEqual(c.moves,[1,1]);
+  assert.equal(c.api.follow(2,2,2),'SENT|2|2');assert.deepEqual(c.moves,[1,1,1]);
 });
