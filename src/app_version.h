@@ -1,6 +1,6 @@
 #pragma once
 namespace bhl {
-inline constexpr char AppVersion[] = "1.11.21";
-inline constexpr wchar_t AppVersionText[] = L"1.11.21";
+inline constexpr char AppVersion[] = "1.11.22";
+inline constexpr wchar_t AppVersionText[] = L"1.11.22";
 inline constexpr char UpdateFeed[] = "https://github.com/itzBaowy/WuxiaManager/releases/latest/download";
 }

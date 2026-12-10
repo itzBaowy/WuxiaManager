@@ -1,4 +1,6 @@
-HWND bossToggle{},bossMapSelect{},bossNameSelect{};
+HWND bossToggle{},bossMapSelect{},bossNameSelect{},bossPathToggle{};
+bool bossPathEnabled=false;
+unsigned routeBossType=0;
 unsigned bossType=0;
 bhl::BossSchedule bossSchedule{};
 const wchar_t* SelectedBossName() const {
@@ -31,7 +33,7 @@ int bossMap=2;
 LARGE_INTEGER smokeSignalAt{};
 double smokeLastResponseMs=0;
 unsigned smokeBossReplies=0;
-enum class BossState : unsigned { Clear, World, Stale, Unsupported, Found, Sent, Here, Blocked, Busy, Other, Named };
+enum class BossState : unsigned { Clear, World, Stale, Unsupported, Found, Sent, Here, Blocked, Busy, Other, Named, PathWait, PathWalking, PathArrived, PathBlocked, PathBuild, PathAmbiguous, PathManual };
 static constexpr ULONG_PTR BossBoardTag=0x42484244;
 struct BossBoard { unsigned epoch; int map; uint64_t mask,events; };
 void ReadBossSettings(){
@@ -46,6 +48,8 @@ void ReadBossSettings(){
         if(bossMap==2&&type<4)type=legacy[type];
         if(bhl::FindBoss(bossMap,type))bossType=type;
     }
+    int walk=0;
+    if(in>>walk)bossPathEnabled=walk==1;
 }
 void RefreshBossMaps(){
     if(!bossMapSelect)return;
@@ -83,21 +87,24 @@ void SyncBossMode(GameProcess& g){
     if(!g.child||!g.bossCapable)return;
     const UINT_PTR config=(static_cast<UINT_PTR>(bossGeneration)<<32)|(bossEnabled?static_cast<unsigned>(bossMap)+1:0);
     PostMessageW(g.child,BossModeMessage,reinterpret_cast<WPARAM>(window),static_cast<LPARAM>(config));
+    const auto route=(static_cast<UINT_PTR>(bossGeneration)<<32)|bossType|(bossEnabled&&bossPathEnabled?0x1000u:0u);
+    PostMessageW(g.child,BossPathModeMessage,reinterpret_cast<WPARAM>(window),static_cast<LPARAM>(route));
 }
 void ToggleBossWatch(){
     bossEnabled=SendMessageW(bossToggle,BM_GETCHECK,0,0)==BST_CHECKED;
+    bossPathEnabled=SendMessageW(bossPathToggle,BM_GETCHECK,0,0)==BST_CHECKED;
     ++bossGeneration;groupArea=0;bossSchedule={};
     const auto label=Text(bossMapSelect);
     if(bossEnabled)UseBossDestination();
     for(auto& g:gameProcesses)if(g.active&&!g.stopping){
         g.bossMask=0;g.bossBoardAt=0;
         SyncBossMode(g);
-        g.seenBossMap=-1;g.seenBossArea=0;
+        g.seenBossMap=-1;g.seenBossArea=0;g.bossPathLabel.clear();
         g.bossLabel=bossEnabled?(g.bossCapable?L" · chờ bảng khu":L" · cần mở lại card"):L"";
         RefreshGameLabel(g);
     }
     if(!areaSmokeReport.empty())return;
-    std::ofstream out(folder/L"boss-watch.txt");out<<(bossEnabled?1:0)<<' '<<bossMap<<' '<<bossType;out.close();
+    std::ofstream out(folder/L"boss-watch.txt");out<<(bossEnabled?1:0)<<' '<<bossMap<<' '<<bossType<<' '<<(bossPathEnabled?1:0);out.close();
     Status(!out?L"Chưa lưu được tùy chọn boss.":bossEnabled?
         std::wstring(L"Đang theo dõi ")+SelectedBossName()+L" trên "+label+L" cho tất cả card.":L"Đã lưu map theo dõi. Tự vào khu boss đang tắt.");
 }
@@ -106,14 +113,41 @@ void SetChildBossMode(UINT_PTR config){
     if(!epoch||encoded>INT_MAX)return;
     if(epoch==bossGeneration&&bossEnabled==(encoded!=0)&&(!encoded||bossMap==static_cast<int>(encoded-1)))return;
     bossGeneration=epoch;bossEnabled=encoded!=0;bossWave=groupArea=0;
+    bossPathEnabled=false;routeBossType=0;
     if(encoded)bossMap=static_cast<int>(encoded-1);
     if(web)web->ExecuteScript(L"globalThis.BhlBossWatch?.reset()",nullptr);
     ConfigureBossSocket();
 }
+void SetChildBossPathMode(UINT_PTR config){
+    const auto epoch=static_cast<unsigned>(config>>32),options=static_cast<unsigned>(config);
+    const auto type=options&0xfffu;
+    if(epoch!=bossGeneration||options>0x1fffu||(type&&!bhl::FindBoss(bossMap,type)))return;
+    bossPathEnabled=bossEnabled&&(options&0x1000u)!=0;
+    routeBossType=type;
+    ConfigureBossSocket();
+}
+void ReportBossPath(const std::wstring& message){
+    if(!bossEnabled||!bossPathEnabled||!IsWindow(hostWindow))return;
+    const auto prefix=L"BHL_BOSS_PATH|"+std::to_wstring(bossGeneration)+L"|";
+    if(!message.starts_with(prefix))return;
+    const auto state=std::wstring_view(message).substr(prefix.size());
+    BossState result;
+    if(state==L"WAIT")result=BossState::PathWait;
+    else if(state==L"WALKING")result=BossState::PathWalking;
+    else if(state==L"ARRIVED")result=BossState::PathArrived;
+    else if(state==L"BLOCKED")result=BossState::PathBlocked;
+    else if(state==L"BUILD")result=BossState::PathBuild;
+    else if(state==L"AMBIGUOUS")result=BossState::PathAmbiguous;
+    else if(state==L"MANUAL")result=BossState::PathManual;
+    else return;
+    const auto packet=(static_cast<UINT_PTR>(bossGeneration)<<32)|static_cast<unsigned>(result);
+    PostMessageW(GetAncestor(hostWindow,GA_ROOT),BossNoticeMessage,reinterpret_cast<WPARAM>(hostWindow),static_cast<LPARAM>(packet));
+}
 void ConfigureBossSocket(){
     if(!gameOnly||!web||closing)return;
     const auto script=L"globalThis.BhlBossSocket?.configure("+std::to_wstring(bossEnabled?bossMap:-1)+L","+
-        std::to_wstring(bossEnabled?bossGeneration:0)+L")";
+        std::to_wstring(bossEnabled?bossGeneration:0)+L","+std::to_wstring(routeBossType)+L","+
+        (bossEnabled&&bossPathEnabled?L"true":L"false")+L")";
     web->ExecuteScript(script.c_str(),nullptr);
 }
 void FollowBoss(unsigned choice){
@@ -140,7 +174,7 @@ void ReportBossMask(const wchar_t* start){
 void MoveToBossArea(unsigned area){
     if(!bossEnabled||!web||closing)return;
     const unsigned epoch=bossGeneration,wave=bossWave;
-    auto script=L"globalThis.BhlBossWatch?.follow("+std::to_wstring(bossMap)+L","+std::to_wstring(area)+L","+std::to_wstring(wave)+L","+std::to_wstring(bossType)+L")";
+    auto script=L"globalThis.BhlBossPath?.hasLocalTarget() ? '' : globalThis.BhlBossWatch?.follow("+std::to_wstring(bossMap)+L","+std::to_wstring(area)+L","+std::to_wstring(wave)+L","+std::to_wstring(bossType)+L")";
     web->ExecuteScript(script.c_str(),Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
         [this,epoch,area,wave](HRESULT error,LPCWSTR raw)->HRESULT{
             if(epoch!=bossGeneration||closing)return S_OK;
@@ -214,6 +248,21 @@ void BossNotice(HWND panel,UINT_PTR packet){
     const int map=bossMap;
     for(auto& g:gameProcesses)if(g.active&&g.bossCapable&&g.panel==panel){
         std::wstring label;
+        if(state>=BossState::PathWait&&state<=BossState::PathManual){
+            if(!bossPathEnabled||g.stopping)return;
+            switch(state){
+            case BossState::PathWait:label=L" · chờ tọa độ boss trong khu";break;
+            case BossState::PathWalking:label=L" · đang chạy tới boss";break;
+            case BossState::PathArrived:label=L" · đã tới ô boss";break;
+            case BossState::PathBlocked:label=L" · chưa tới được ô boss";break;
+            case BossState::PathBuild:label=L" · phiên game chưa hỗ trợ tìm đường";break;
+            case BossState::PathAmbiguous:label=L" · có nhiều boss, chờ đích rõ";break;
+            case BossState::PathManual:label=L" · đường đi đã thay đổi";break;
+            default:break;
+            }
+            if(label!=g.bossPathLabel){g.bossPathLabel=std::move(label);RefreshGameLabel(g);}
+            return;
+        }
         if(state==BossState::Other||state==BossState::World){g.bossMask=0;g.bossBoardAt=0;}
         if(state==BossState::Named){
             label=std::wstring(L" · đã gửi yêu cầu tìm ")+SelectedBossName();

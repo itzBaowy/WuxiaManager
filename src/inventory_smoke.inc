@@ -21,7 +21,7 @@ void FinishInventorySmoke(bool pass,const char* reason) {
     const auto stage=inventorySmokeStage;
     inventorySmokeStage=99;KillTimer(window,10);
     std::ofstream out(inventorySmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.21\",\"passed\":"<<(pass?"true":"false")
+    out<<"{\"version\":\"1.11.22\",\"passed\":"<<(pass?"true":"false")
        <<",\"reason\":\""<<reason<<"\",\"fixtureOnly\":true,\"realServerRequests\":0,\"stage\":"<<stage;
     if(pass)out<<",\"itemId\":5611,\"initialCounts\":[2,5],\"fragmentCountsByName\":[3,6],\"boundAndFreeVerified\":true,\"alternateItemTotal\":52,\"watchSettingPersisted\":true,\"pinPersistenceVerified\":true,\"afterDeltaCounts\":[4,5],\"reconnectVerified\":true,\"afterCloseLive\":4,\"afterCloseCached\":5";
     out<<"}\n";

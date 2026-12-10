@@ -28,6 +28,8 @@ Với boss theo giờ, Manager so sánh bảng khu trước và trong khung xu�
 
 **Mọi boss** dùng được trên tất cả map. Khi card đầu tiên nhận dấu qua WebSocket, Manager phát lệnh chọn khu ngay cho nhóm. Nếu nhiều khu mới cùng có dấu trong một bản tin, Manager chọn khu có số nhỏ nhất. Không cần mở bảng khu. Combat, khu đầy và thời gian chờ do game xử lý.
 
+Bật thêm **Chạy tới boss** để mỗi card dùng bộ tìm đường của game khi nhận được tọa độ mới của một boss còn sống trong đúng map và khu hiện tại. Chọn tên boss để Manager chỉ tìm đường tới ID đã chọn. Với **Mọi boss**, Manager chờ nếu chưa phân biệt được một đích duy nhất. Trạng thái **Đã tới ô boss** xuất hiện sau khi đọc lại vị trí nhân vật. Tắt ô này để ngừng tìm đường tự động. Tính năng hiện hỗ trợ client `483416f3863d`.
+
 ## Dùng trên máy/VPS
 
 1. Tải ZIP `BatHoangManager-Setup-<version>.zip` trong [Releases](https://github.com/itzBaowy/WuxiaManager/releases/latest).

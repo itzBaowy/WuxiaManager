@@ -21,4 +21,5 @@
 116 RCDATA "boss_watch.js"
 117 RCDATA "boss_socket.js"
 118 RCDATA "bag_tracker.js"
+119 RCDATA "boss_path.js"
 201 RCDATA "launcher-public-key.blob"

@@ -59,6 +59,31 @@ globalThis.bhlMapTravelByName=(name,area)=>{
 
 let fixtureBossMoved=false;
 const fixtureSocket=new EventTarget();
+const fixturePathState={map:15,khu:41,x:100,y:120,session:1,controller:2,width:100,height:100,version:0,hasPath:false};
+globalThis.BhlBossPath=createBhlBossPath({
+  context:()=>({...fixturePathState}),supported:()=>true,
+  walk:(_c,x,y)=>{
+    if(x!==936||y!==1080||fixturePathState.version!==0)throw Error('Wrong fixture boss destination');
+    const version=++fixturePathState.version;
+    fixturePathState.hasPath=true;
+    setTimeout(()=>Object.assign(fixturePathState,{x,y,hasPath:false}),60);
+    return version;
+  },
+  cancel:()=>{fixturePathState.hasPath=false;},
+  report:(epoch,state)=>chrome.webview.postMessage('BHL_BOSS_PATH|'+epoch+'|'+state),
+});
+function fixtureBossPosition(){
+  const uint=value=>{const bytes=[];let n=BigInt(value);do{const b=Number(n&127n);n>>=7n;bytes.push(b+(n?128:0));}while(n);return bytes;};
+  const row=[964,15,58,67,1000,25,50,1].flatMap(x=>uint(x*2));
+  const packet=Uint8Array.of(88,1,...row,0,...new Uint8Array(14),...uint(1n<<41n));
+  fixtureSocket.dispatchEvent(new MessageEvent('message',{data:packet.buffer}));
+}
+const originalConfigure=BhlBossPath.configure;
+BhlBossPath.configure=(map,epoch,boss,path)=>{
+  originalConfigure(map,epoch,boss,path);
+  if(path&&map===15&&boss===964)setTimeout(fixtureBossPosition,100);
+};
+BhlBossSocket=createBhlBossSocket(message=>chrome.webview.postMessage(message),map=>BhlBossWatch.requestBoard(map),BhlBossPath);
 BhlBossSocket.attach(fixtureSocket);
 function fixtureBoard(mark,map=2){
   // Shards 31, 40 and 41. Both VIP rows carry skulls even when 41 clears.
