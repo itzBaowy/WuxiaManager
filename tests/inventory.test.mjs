@@ -52,6 +52,57 @@ test('network observer leaves outgoing bytes unchanged and rejects stale queued 
  const event=new Event('message');event.data=full('6910*26@0').buffer;s.dispatchEvent(event);await new Promise(setImmediate);assert.equal(bridge.reader.snapshot().items[0].count,26);bridge.reader.query(6910);assert.equal(s.sent.length,1);
  s.dispatchEvent(new Event('close'));assert.equal(bridge.reader.snapshot().status,'DISCONNECTED');const next=new Socket(s.url);next.send(auth);s.dispatchEvent(event);await new Promise(setImmediate);assert.equal(bridge.reader.snapshot().status,'WAITING');assert.equal(next.sent.length,1);bridge.dispose();
 });
+test('bag tracker keeps quantities when a name lookup fails and rejects an invalid bag atomically',()=>{
+ const bagSource=fs.readFileSync(new URL('../src/bag_tracker.js',import.meta.url),'utf8');
+ const fixtureSource=fs.readFileSync(new URL('../src/inventory_fixture.js',import.meta.url),'utf8');
+ const reports=[];
+ const context=vm.createContext({fixtureCard:'inv_fixture_one',chrome:{webview:{
+   postMessage:message=>reports.push(JSON.parse(message.slice('BHL_INVENTORY|'.length)))
+ }}});
+ vm.runInContext(bagSource+fixtureSource,context);
+ const module=context.efUnity.Module,original=module.dynCall_iii;
+ // A new tracker starts with an empty name cache. Simulate a catalog lookup failure.
+ module.dynCall_iii=(slot,id)=>{if(id===5611)throw Error('Catalog not ready');return original(slot,id);};
+ const tracker=context.createBhlBagTracker(snapshot=>reports.push(plain(snapshot)));
+ tracker.connect();
+ tracker.scan();
+ let latest=reports.at(-1);
+ assert.equal(latest.status,'READY');
+ assert.equal(latest.namesPending,1);
+ assert.deepEqual(latest.items.find(i=>i.id===5611),{id:5611,name:null,count:2,bound:0,stacks:1});
+ assert.equal(latest.items.find(i=>i.id===7480).bound,1);
+ module.dynCall_iii=original;
+ tracker.scan();
+ latest=reports.at(-1);
+ assert.equal(latest.namesPending,0);
+ assert.equal(latest.items.find(i=>i.id===5611).name,'Mảnh Sơn Tiêu Hồn Cốt');
+ const bag=latest.items;
+ const words=module.HEAPU32, list=words[(128+28)/4];
+ words[(list+12)/4]=5; // Bag length exceeds the array's actual capacity.
+ tracker.scan();
+ assert.equal(reports.at(-1).status,'INVALID_DATA');
+ assert.deepEqual(reports.at(-1).items,bag);
+ words[(list+12)/4]=0;
+ words[(list+8)/4]=0;
+ tracker.scan();
+ assert.equal(reports.at(-1).status,'READY');
+ assert.deepEqual(reports.at(-1).items,[]);
+});
+test('a reopened card awaiting its first snapshot keeps saved inventory out of live totals',()=>{
+ const html=fs.readFileSync(new URL('../src/inventory_view.html',import.meta.url),'utf8');
+ const dom=new JSDOM(html,{runScripts:'dangerously'}),w=dom.window;
+ const card={account:'a',running:true,current:false,raw:JSON.stringify({status:'READY',updatedAt:10,
+  items:[{id:5611,name:'Mảnh Sơn Tiêu Hồn Cốt',count:3,stacks:1,bound:1}]})};
+ w.bhlInventoryView([card]);
+ assert.equal(w.document.getElementById('watchLiveTotal').textContent,'—');
+ assert.equal(w.document.getElementById('watchCachedTotal').textContent,'3');
+ assert.match(w.document.querySelector('#watchRows tr').cells[2].textContent,/Đang chờ phiên hiện tại/);
+ assert.deepEqual([...w.document.querySelector('#rows tr').cells].slice(-2).map(c=>c.textContent),['1','2']);
+ w.bhlInventoryView([{...card,current:true}]);
+ assert.equal(w.document.getElementById('watchLiveTotal').textContent,'3');
+ assert.equal(w.document.getElementById('watchCachedTotal').textContent,'—');
+ w.close();
+});
 test('tracked item updates automatically and separates live, saved, zero and unknown accounts',()=>{
  const html=fs.readFileSync(new URL('../src/inventory_view.html',import.meta.url),'utf8'),dom=new JSDOM(html,{runScripts:'dangerously'}),w=dom.window;
  const card=(account,running,status,count)=>({account,running,raw:JSON.stringify({status,updatedAt:status==='READY'?10:0,items:count===null?[]:[{id:5611,name:'Mảnh Sơn Tiêu Hồn Cốt',count,stacks:1}]})});

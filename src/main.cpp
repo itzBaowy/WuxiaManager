@@ -1,4 +1,8 @@
 #include "core.h"
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Data.Json.h>
+#include <map>
+
 #include "boss_schedule.h"
 #include <chrono>
 #include "ocr.h"
@@ -42,6 +46,7 @@ constexpr UINT GameVisibilityMessage = WM_APP + 44;
 constexpr UINT AreaRequestMessage=WM_APP+45, AreaCancelMessage=WM_APP+46, AreaReplyMessage=WM_APP+47, AreaCapabilityMessage=WM_APP+48;
 constexpr UINT FixtureBlockMessage=WM_APP+49, FixtureAreaMessage=WM_APP+50;
 constexpr UINT EcoModeMessage=WM_APP+51, EcoCapabilityMessage=WM_APP+52;
+constexpr UINT InventoryChangedMessage=WM_APP+63;
 constexpr UINT InventoryReadMessage=WM_APP+53, InventoryCapabilityMessage=WM_APP+54, InventoryFixtureDeltaMessage=WM_APP+55;
 constexpr wchar_t GameHostClass[] = L"BhlGameHostPanel";
 LRESULT CALLBACK CardListProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
@@ -102,7 +107,8 @@ struct App {
     ULONGLONG hostSmokeStarted = 0;
     struct GameProcess {
         std::wstring key; HANDLE handle{}; std::wstring name, ecoRate;
-        DWORD processId{}; HWND panel{}, label{}, closeButton{}, focusButton{}, child{};
+        DWORD processId{}; HWND panel{}, label{}, closeButton{}, focusButton{}, child{},fragmentButton{},fragmentText{};
+        bool fragmentsShown=false,inventoryCurrent=false;
         bool active = true, ready = false, stopping = false, areaCapable=false,ecoCapable=false,inventoryCapable=false; unsigned ticks = 0;
         bool travelCapable=false,travelNames=false,bossCapable=false;
         uint64_t bossMask=0; ULONGLONG bossBoardAt=0;
@@ -262,7 +268,7 @@ struct App {
         if(!graphicsSmokeReport.empty()) {
             std::ofstream report(graphicsSmokeReport,std::ios::binary);
             auto escaped=bhl::JsString(message);std::string ascii;for(wchar_t c:escaped)ascii+=static_cast<char>(c);
-            report << "{\"version\":\"1.11.20\",\"passed\":" << (pass?"true":"false")
+            report << "{\"version\":\"1.11.21\",\"passed\":" << (pass?"true":"false")
                 << ",\"graphicsDefaultsApplied\":" << (graphicsApplied?"true":"false")
                 << ",\"browserMuted\":" << (BrowserMuted()?"true":"false") << ",\"message\":" << ascii << "}\n";
             report.close();PostMessageW(window,WM_CLOSE,0,0);return;
@@ -347,7 +353,8 @@ struct App {
         auto key = bhl::GameWindowClass(folder,account.name);
         for (size_t i=0;i<gameProcesses.size();++i) {
             auto& g = gameProcesses[i];
-            if (g.key == key && g.active && !g.stopping) {
+            if (g.key == key && g.active) {
+                if(g.stopping){Status(L"Card đang đóng. Hãy mở lại sau khi phiên này thoát.");return;}
                 gamesVisible = true; focusedGame = static_cast<int>(i); autoGridGame = -1;
                 Resize(); if (g.child) PostMessageW(g.child,GameFocusMessage,0,0);
                 Status(L"Đã chọn màn hình " + account.name + L" trong Manager."); return;
@@ -359,8 +366,10 @@ struct App {
         if (!slot.panel) { Status(L"Không tạo được vùng hiển thị game."); return; }
         int index = static_cast<int>(gameProcesses.size());
         slot.label = Control(L"STATIC",account.name.c_str(),SS_LEFT);
-        slot.focusButton = Control(L"BUTTON",L"Phóng to",WS_TABSTOP,1000+index*2);
-        slot.closeButton = Control(L"BUTTON",L"Đóng",WS_TABSTOP,1001+index*2);
+        slot.fragmentButton=Control(L"BUTTON",L"Check mảnh",WS_TABSTOP,1000+index*3+2);
+        slot.fragmentText=Control(L"EDIT",L"",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL);
+        slot.focusButton = Control(L"BUTTON",L"Phóng to",WS_TABSTOP,1000+index*3);
+        slot.closeButton = Control(L"BUTTON",L"Đóng",WS_TABSTOP,1001+index*3);
         gameProcesses.push_back(std::move(slot));
         auto& g = gameProcesses.back();
         gamesVisible = true; editorOpen = false; browserShown = false;
@@ -413,8 +422,8 @@ struct App {
         Status(L"Đang tải ô game " + account.name + L". Các phiên khác vẫn độc lập.");
     }
     void DestroyGameControls(GameProcess& g) {
-        for (HWND control : {g.panel,g.label,g.focusButton,g.closeButton}) if (IsWindow(control)) DestroyWindow(control);
-        g.panel = g.label = g.focusButton = g.closeButton = nullptr;
+        for (HWND control : {g.panel,g.label,g.focusButton,g.closeButton,g.fragmentButton,g.fragmentText}) if (IsWindow(control)) DestroyWindow(control);
+        g.panel = g.label = g.focusButton = g.closeButton = g.fragmentButton = g.fragmentText = nullptr;
     }
     void CloseGame(size_t index) {
         if (index >= gameProcesses.size()) return;
@@ -484,20 +493,24 @@ struct App {
         for (size_t order=0;order<shown.size();++order) {
             size_t index=shown[order]; auto& g=gameProcesses[index];
             bool visible=gamesVisible && (!focused || focusedGame==static_cast<int>(index));
-            for (HWND h : {g.panel,g.label,g.focusButton,g.closeButton}) if (h) ShowWindow(h,visible ? SW_SHOWNA : SW_HIDE);
+            for (HWND h : {g.panel,g.label,g.focusButton,g.closeButton,g.fragmentButton}) if (h) ShowWindow(h,visible ? SW_SHOWNA : SW_HIDE);
             if (g.child && IsWindow(g.child)) PostMessageW(g.child,GameVisibilityMessage,visible,0);
+            ShowWindow(g.fragmentText,visible&&g.fragmentsShown?SW_SHOWNA:SW_HIDE);
             if (!visible) continue;
             int x=24+static_cast<int>(order%columns)*(cellW+10), y=194+static_cast<int>(order/columns)*(cellH+10);
             int w=cellW,h=cellH;
             if (focused) { x=24;y=194;w=width-48;h=height-250; }
-            MoveWindow(g.label,D(x+8),D(y+7),D(std::max(1,w-190)),D(22),TRUE);
-            MoveWindow(g.focusButton,D(x+w-176),D(y+2),D(104),D(28),TRUE);
+            MoveWindow(g.label,D(x+8),D(y+7),D(std::max(1,w-231)),D(22),TRUE);
+            MoveWindow(g.focusButton,D(x+w-138),D(y+2),D(76),D(28),TRUE);
             SetWindowTextW(g.focusButton,focused ? L"Về lưới" : L"Phóng to");
-            MoveWindow(g.closeButton,D(x+w-66),D(y+2),D(62),D(28),TRUE);
-            MoveWindow(g.panel,D(x),D(y+34),D(w),D(std::max(1,h-34)),TRUE);
+            MoveWindow(g.closeButton,D(x+w-58),D(y+2),D(54),D(28),TRUE);
+            MoveWindow(g.fragmentButton,D(x+w-222),D(y+2),D(80),D(28),TRUE);
+            const int info=g.fragmentsShown?std::clamp(h/3,0,std::min(72,std::max(0,h-35))):0;
+            if(info)MoveWindow(g.fragmentText,D(x),D(y+34),D(w),D(info),TRUE);
+            MoveWindow(g.panel,D(x),D(y+34+info),D(w),D(std::max(1,h-34-info)),TRUE);
             if (g.child && IsWindow(g.child)) { RECT r{};GetClientRect(g.panel,&r); MoveWindow(g.child,0,0,r.right,r.bottom,TRUE); ShowWindow(g.child,SW_SHOWNA); }
         }
-        for (auto& g : gameProcesses) if (g.active && g.stopping) for(HWND h:{g.panel,g.label,g.focusButton,g.closeButton}) if(h) ShowWindow(h,SW_HIDE);
+        for (auto& g : gameProcesses) if (g.active && g.stopping) for(HWND h:{g.panel,g.label,g.focusButton,g.closeButton,g.fragmentButton,g.fragmentText}) if(h) ShowWindow(h,SW_HIDE);
     }
     bool BrowserMuted() const {
         ComPtr<ICoreWebView2_8> audio;
@@ -511,7 +524,7 @@ struct App {
     }
     void WriteHostSmoke(bool passed) {
         std::ofstream report(hostSmokeReport,std::ios::binary);
-        report << "{\"version\":\"1.11.20\",\"passed\":" << (passed?"true":"false")
+        report << "{\"version\":\"1.11.21\",\"passed\":" << (passed?"true":"false")
             << ",\"allWebViewsMuted\":" << (passed?"true":"false")
             << ",\"embeddedGames\":2,\"distinctProcesses\":" << (gameProcesses.size()==2&&gameProcesses[0].processId!=gameProcesses[1].processId?"true":"false")
             << ",\"browserContextsRan\":" << (hostSmokeStage>0?"true":"false")
@@ -711,6 +724,7 @@ struct App {
     #include "map_list.inc"
     #include "boss_app.inc"
     #include "eco_app.inc"
+    #include "fragment_app.inc"
     #include "inventory_app.inc"
     #include "inventory_smoke.inc"
     #include "manager_update.inc"
@@ -946,7 +960,10 @@ struct App {
                         }
                         web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
                             if(areaActive)FinishArea(bhl::AreaResult::NotWorld);
-                            if(gameOnly&&hostWindow)SendEcoRate(ecoMode,-1);
+                            if(gameOnly&&hostWindow){
+                                SendEcoRate(ecoMode,-1);
+                                NotifyInventoryChanged(false);
+                            }
                             if (!busy || closing) return S_OK;
                             LPWSTR uri{}; args->get_Uri(&uri);
                             std::wstring address = uri ? uri : L""; CoTaskMemFree(uri);
@@ -993,7 +1010,7 @@ struct App {
                             args->put_Handled(TRUE); Status(L"Liên kết mở cửa sổ mới chưa được mở. Dùng trang đăng ký trong ứng dụng."); return S_OK;
                         }).Get(), &popup);
                         if(gameOnly){
-                            auto source=FillSource(112)+L"\n"+FillSource(114)+L"\n"+FillSource(104)+L"\n"+FillSource(115)+L"\n"+FillSource(116)+L"\n"+FillSource(117)+L"\n"+(ecoReportDir.empty()?L"":FillSource(105))+L"\n"+EcoSource()+L"\n"+FillSource(108)+L"\n"+FillSource(111)
+                            auto source=FillSource(112)+L"\n"+FillSource(114)+L"\n"+FillSource(104)+L"\n"+FillSource(115)+L"\n"+FillSource(116)+L"\n"+FillSource(117)+L"\n"+(ecoReportDir.empty()?L"":FillSource(105))+L"\n"+EcoSource()+L"\n"+FillSource(118)+L"\n"+FillSource(108)+L"\n"+FillSource(111)
                                 +L"\nBhlCharacterPreset.install("+bhl::JsString(startupLoginCard)+L");";
                             auto hr=web->AddScriptToExecuteOnDocumentCreated(source.c_str(),Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([this](HRESULT error,LPCWSTR)->HRESULT{
                                 if(closing)return S_OK;
@@ -1057,7 +1074,7 @@ struct App {
                                 Resize(); StartGame();
                             }
                         } else {
-                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.20</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
+                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.21</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
                             EnableWindow(open, TRUE);
                             Status(readOnly ? L"Kho đang ở chế độ chỉ đọc. Có thể nhập thông tin để điền form." : L"Sẵn sàng. Lưu card chỉ lưu trên máy; mở đăng ký sẽ điền form trên website."); Resize();
                         }
@@ -1126,10 +1143,11 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
             }
             if (app->gameOnly) break;
             if(LOWORD(w)>=1000){
-                size_t index=(LOWORD(w)-1000)/2;
+                size_t index=(LOWORD(w)-1000)/3;
                 if(index<app->gameProcesses.size()){
                     auto& g=app->gameProcesses[index];
-                    if((LOWORD(w)-1000)%2==1 && reinterpret_cast<HWND>(l)==g.closeButton)app->CloseGame(index);
+                    if(g.active&&!g.stopping&&g.fragmentButton&&reinterpret_cast<HWND>(l)==g.fragmentButton){app->ToggleFragments(g);return 0;}
+                    if((LOWORD(w)-1000)%3==1 && reinterpret_cast<HWND>(l)==g.closeButton)app->CloseGame(index);
                     else if(reinterpret_cast<HWND>(l)==g.focusButton){app->focusedGame=app->focusedGame==static_cast<int>(index)?-1:static_cast<int>(index);app->autoGridGame=-1;app->Resize();if(g.child)PostMessageW(g.child,GameFocusMessage,0,0);}
                 }return 0;
             }
@@ -1169,8 +1187,12 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
             else if (w == 5 && app->hostWindow && !IsWindow(app->hostWindow))PostMessageW(window,WM_CLOSE,0,0);
             return 0;
         case InventoryReadMessage:if(app->gameOnly&&app->hostWindow&&reinterpret_cast<HWND>(w)==GetAncestor(app->hostWindow,GA_ROOT))app->ReadInventory(static_cast<unsigned>(l));return 0;
+        case InventoryChangedMessage:if(!app->gameOnly)app->InventoryChanged(reinterpret_cast<HWND>(w),l!=0);return 0;
         case InventoryCapabilityMessage:for(auto& g:app->gameProcesses)if(g.panel==reinterpret_cast<HWND>(w))g.inventoryCapable=l==1;return 0;
-        case InventoryFixtureDeltaMessage:if(app->inventoryFixture&&app->web)app->web->ExecuteScript(L"fixtureInventoryDelta()",nullptr);return 0;
+        case InventoryFixtureDeltaMessage:
+            if(app->inventoryFixture&&app->web&&w<=2)
+                app->web->ExecuteScript((L"fixtureInventoryAction("+std::to_wstring(w)+L")").c_str(),nullptr);
+            return 0;
         case GameReadyMessage:if(!app->gameOnly)app->GameNotice(reinterpret_cast<HWND>(w),l!=0);return 0;
         case FixtureTickMessage:if(!app->gameOnly&&(!app->hostSmokeReport.empty()||!app->areaSmokeReport.empty()||!app->restartSmokeReport.empty()))app->GameNotice(reinterpret_cast<HWND>(w),false,static_cast<unsigned>(l));return 0;
         case WM_COPYDATA:
@@ -1300,6 +1322,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             if(!app.inventorySmokeReport.empty()&&(!explicitData||app.gameOnly||!app.startupCards.empty()||app.Smoke()||!app.hostSmokeReport.empty()||!app.areaSmokeReport.empty()||!app.graphicsSmokeReport.empty()))throw std::runtime_error("Inventory smoke requires isolated data and no real account tests.");
             if(!app.inventorySmokeReport.empty())fs::create_directories(app.inventorySmokeReport.parent_path());
             if(app.inventoryFixture&&(!app.fixtureOnly||!app.hostWindow))throw std::runtime_error("Inventory fixture requires embedded local fixture.");
+            app.LoadFragmentPins();
             {std::ifstream in(app.folder/L"inventory-watch.txt");unsigned id{};if(in>>id&&id>0&&id<=2147483647)app.inventoryWatch=id;}
             if(app.gameOnly&&!app.startupCards.empty())throw std::runtime_error("Cannot combine game-card and open-card.");
             if(!app.hostSmokeReport.empty())fs::create_directories(app.hostSmokeReport.parent_path());
@@ -1334,7 +1357,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = className.c_str();
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION); wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
             RegisterClassExW(&wc);
-            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.20";
+            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.21";
             RECT hostBounds{};if(app.hostWindow)GetClientRect(app.hostWindow,&hostBounds);
             DWORD style=app.hostWindow ? WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(0,wc.lpszClassName,windowTitle.c_str(),style,

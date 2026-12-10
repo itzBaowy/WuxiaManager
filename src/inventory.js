@@ -89,7 +89,7 @@ globalThis.installBhlInventory=function installBhlInventory(Socket,options){
   const hook=function(data){
     if(!disposed&&allowed(this)&&!seen.has(this)){
       seen.add(this);current=this;options.socketOpened?.(this);const token=++epoch;reader.reset();let queue=Promise.resolve();
-      const message=e=>{queue=queue.then(async()=>{
+      const message=e=>{if(options.observeOnly)return;queue=queue.then(async()=>{
         if(disposed||token!==epoch)return;
         const d=e.data;let b;
         if(d instanceof Blob){if(d.size>BhlInventoryConfig.maxPacket)return;b=new Uint8Array(await d.arrayBuffer());}
@@ -97,7 +97,7 @@ globalThis.installBhlInventory=function installBhlInventory(Socket,options){
         else if(ArrayBuffer.isView(d))b=new Uint8Array(d.buffer,d.byteOffset,d.byteLength);
         if(b&&!disposed&&token===epoch&&[68,69,94].includes(b[0]))reader.consume(b,options.build());
       }).catch(()=>{if(token===epoch)reader.stale('INVALID_DATA');});};
-      const close=()=>{if(current===this&&!disposed){epoch++;reader.stale('DISCONNECTED');}};
+      const close=()=>{if(current===this&&!disposed){epoch++;reader.stale('DISCONNECTED');options.socketClosed?.();}};
       this.addEventListener('message',message);this.addEventListener('close',close);listeners.push([this,message,close]);
     }
     return Reflect.apply(original,this,[data]);
@@ -106,12 +106,13 @@ globalThis.installBhlInventory=function installBhlInventory(Socket,options){
   return Object.freeze({reader,dispose(){disposed=true;epoch++;for(const [s,m,c] of listeners){s.removeEventListener('message',m);s.removeEventListener('close',c);}if(Socket.prototype.send===hook)Socket.prototype.send=original;}});
 };
 if(typeof window!=='undefined'&&location.origin==='https://bathoangluc.online'&&location.pathname.startsWith('/play/')){
+  const tracker=createBhlBagTracker(value=>chrome.webview.postMessage('BHL_INVENTORY|'+JSON.stringify(value)));
   const bridge=installBhlInventory(WebSocket,{
-    build:()=>BhlBuilds.documentBuild(document),name:bhlInventoryName,
-    socketOpened:s=>globalThis.BhlBossSocket?.attach(s),
-    changed:value=>chrome.webview.postMessage('BHL_INVENTORY|'+JSON.stringify(value)),
+    observeOnly:true,
+    socketOpened:s=>{globalThis.BhlBossSocket?.attach(s);tracker.connect();},
+    socketClosed:()=>tracker.disconnect(),
   });
-  globalThis.BhlInventory=bridge.reader;
-  const timer=setInterval(()=>bridge.reader.retryNames(),1000);
-  addEventListener('pagehide',()=>{clearInterval(timer);bridge.dispose();globalThis.BhlBossSocket?.dispose();},{once:true});
+  globalThis.BhlInventory=tracker;
+  const timer=setInterval(()=>tracker.scan(),2500);
+  addEventListener('pagehide',()=>{clearInterval(timer);tracker.disconnect();bridge.dispose();globalThis.BhlBossSocket?.dispose();},{once:true});
 }

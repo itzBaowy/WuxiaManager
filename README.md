@@ -77,6 +77,12 @@ Nguồn cập nhật: `https://github.com/itzBaowy/WuxiaManager/releases/latest/
 
 Khóa công khai được nhúng trong launcher (`src/launcher-public-key.blob`). HTTPS giữ xác minh chứng chỉ mặc định; không gửi cookie hay thông tin đăng nhập Windows. Chỉ test harness riêng cho phép HTTP tại `127.0.0.1`. Lưu phiên bản mới trong thư mục riêng, chuyển `current.txt` bằng thao tác đổi tên nguyên tử; không ghi đè EXE đang chạy. Không tự thay thế launcher: nếu sau này đổi giao thức/khóa tin cậy, cần phát hành bộ launcher mới một lần.
 
+## Check mảnh và Hành trang
+
+Trong **Màn hình game**, bấm **Check mảnh** trên một card để xem các vật phẩm đang ghim của nhân vật đó. Manager gộp những vật phẩm trùng tên, hiển thị tổng số lượng và phần khóa/tự do. Số trong ngoặc là chênh lệch so với lần đầu đọc đủ hành trang của card từ khi mở Manager. Đóng rồi mở lại card trong cùng buổi vẫn giữ mốc này.
+
+Mở **Hành trang** để so sánh các card, ghim hoặc bỏ ghim vật phẩm theo tên, lọc theo tài khoản và xem từng ID. **Đọc từ game** làm mới số liệu mà phiên client đã đồng bộ. Dữ liệu lưu của card đang chờ hoặc đã đóng được tách khỏi tổng đang chơi. Phạm vi là túi chính của nhân vật.
+
 ## Cài đặt khi vào nhân vật
 
 Từ **1.11.12**, Manager lưu các cài đặt Hiển thị, Đồ họa và Tự động vào profile của từng card trước khi tải game. Khi vào nhân vật, Manager tìm các hàm cài đặt theo tên trong client đang chạy, đối chiếu tài khoản rồi áp dụng và đọc lại giá trị. Thay đổi mã build không chặn hai bước này. Nếu client đổi định dạng hoặc thiếu hàm cài đặt, Manager báo lỗi ở bước tương ứng. Bạn có thể chỉnh trong phiên hiện tại. Preset được áp dụng lại ở lần vào sau.
