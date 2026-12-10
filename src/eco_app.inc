@@ -20,7 +20,7 @@ void RefreshGameLabel(GameProcess& g) {
     if(!g.label)return;
     auto caption=g.name;
     if(g.areaRequest)caption+=L" — "+std::wstring(bhl::AreaResultText(g.areaResult));
-    SetWindowTextW(g.label,(caption+g.ecoRate).c_str());
+    SetWindowTextW(g.label,(caption+g.bossLabel+g.ecoRate).c_str());
 }
 void SetEcoMode(unsigned value,bool persist=false) {
     if(value!=0&&value!=1&&value!=2&&value!=3&&value!=10&&value!=15)return;
@@ -44,7 +44,7 @@ void SetEcoMode(unsigned value,bool persist=false) {
 void WriteEcoReport() {
     if(!web||closing||ecoReportPending||ecoReportDir.empty()||!gameOnly)return;
     ecoReportPending=true;
-    auto script=LR"JS(JSON.stringify({version:'1.11.15',measuredAt:Date.now(),worldEntered:performance.getEntriesByName('ef:world').length>0,
+    auto script=LR"JS(JSON.stringify({version:'1.11.16',measuredAt:Date.now(),worldEntered:performance.getEntriesByName('ef:world').length>0,
         eco:globalThis.BhlEco?.stats()||null,transport:globalThis.BhlAreaTransport?.stats()||null}))JS";
     auto hr=web->ExecuteScript(script,Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this](HRESULT error,LPCWSTR raw)->HRESULT{
         ecoReportPending=false;if(closing||FAILED(error)||!raw)return S_OK;

@@ -116,7 +116,9 @@ globalThis.bhlCreateGameBinding = (features) => {
         }
         if(!slots[key])fail();
       }
-      for(const [key,name] of Object.entries(wantedFields)){
+      for(const [key,spec] of Object.entries(wantedFields)){
+        const byteField=Array.isArray(spec)&&spec[1]==='byte';
+        const name=byteField?spec[0]:spec;
         const count=u16(t+56),fld=arrayPointer(fieldTables+4*type,count);
         for(let i=0;i<count;i++){
           if(!named(row(fields,u32(t+20)+i,10),name))continue;
@@ -125,7 +127,7 @@ globalThis.bhlCreateGameBinding = (features) => {
           const listField=key==='items'||key==='size';
           if(listField&&i!==(key==='items'?0:1))fail();
           const offset=listField?8+i*4:u32(fld+4*i);
-          if(offset<8||offset%4||offset>65532||key in offsets)fail();
+          if(offset<8||(!byteField&&offset%4)||offset>65532||key in offsets)fail();
           offsets[key]=offset;
         }
         if(!(key in offsets))fail();

@@ -56,3 +56,10 @@ globalThis.bhlMapTravelByName=(name,area)=>{
   if(fixtureTravelCount===1)window.fixtureFirstTravel=ok;
   return ok?'HANDLED|'+(fixtureTravelCount===1?39:0):'BLOCKED';
 };
+
+let fixtureBossMoved=false;
+globalThis.BhlBossWatch={
+  poll:()=>fixtureBossMoved?'HERE|9|4':'FOUND|9|4',
+  enter:()=>{fixtureBossMoved=true;return 'SENT|9|4';},
+  reset:()=>{fixtureBossMoved=false;}
+};

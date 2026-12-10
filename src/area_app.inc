@@ -60,7 +60,7 @@ void FinishArea(bhl::AreaResult result,const std::wstring& reason={}) {
     if(!areaReport.empty()){
         auto escaped=bhl::JsString(reason.empty()?bhl::AreaResultText(result):reason);std::string ascii;for(auto c:escaped)ascii+=static_cast<char>(c);
         std::ofstream out(areaReport,std::ios::binary);
-        out<<"{\"version\":\"1.11.15\",\"targetArea\":"<<areaTarget
+        out<<"{\"version\":\"1.11.16\",\"targetArea\":"<<areaTarget
            <<",\"directRequest\":false,\"selectedInGameUI\":"<<(result==bhl::AreaResult::Selected?"true":"false")
            <<",\"confirmed\":false,\"result\":"<<static_cast<unsigned>(result)<<",\"message\":"<<ascii<<"}\n";
     }
@@ -117,7 +117,7 @@ void StartAreaFixture() {
 }
 void WriteAreaSmoke(bool passed) {
     std::ofstream out(areaSmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.15\",\"passed\":"<<(passed?"true":"false")
+    out<<"{\"version\":\"1.11.16\",\"passed\":"<<(passed?"true":"false")
         <<",\"localFixtureOnly\":true,\"areas\":[";
     for(size_t i=0;i<gameProcesses.size();++i){if(i)out<<',';out<<gameProcesses[i].fixtureArea;}
     out<<"],\"selectionCounts\":[";for(size_t i=0;i<gameProcesses.size();++i){if(i)out<<',';out<<gameProcesses[i].fixtureRequests;}out<<"]}\n";out.close();PostMessageW(window,WM_CLOSE,0,0);
@@ -155,6 +155,10 @@ void PollAreaSmoke() {
             if(savedMaps.size()+1!=before){WriteAreaSmoke(false);return;}
         }
         disk.clear();
-        WriteAreaSmoke(ReadMapList(disk)&&disk.empty());
+        if(!ReadMapList(disk)||!disk.empty()||bossEnabled){WriteAreaSmoke(false);return;}
+        SendMessageW(bossToggle,BM_CLICK,0,0);areaSmokeStage=6;
+    }else if(areaSmokeStage==6&&a.bossLabel.find(L"đang ở đây")!=std::wstring::npos&&b.bossLabel.find(L"đang ở đây")!=std::wstring::npos){
+        SendMessageW(bossToggle,BM_CLICK,0,0);
+        WriteAreaSmoke(!bossEnabled&&a.bossLabel.empty()&&b.bossLabel.empty());
     }
 }

@@ -16,6 +16,14 @@ Trong **Màn hình game**, chọn một mục ở **Map đã lưu** hoặc nhậ
 
 Manager lưu danh sách trên máy trong tệp `travel-maps.dat` ở thư mục dữ liệu của ứng dụng.
 
+## Tự vào khu boss
+
+Trong **Màn hình game**, bật **Tự vào khu boss** để mỗi card theo dõi bảng khu trên bản đồ của nhân vật. Tùy chọn mặc định tắt và được lưu cho lần mở Manager sau.
+
+Nếu khu hiện tại có đầu lâu, card ở lại. Nếu có nhiều khu khác có đầu lâu, card chọn khu có số nhỏ nhất mà game cho vào. Card kiểm tra lại dấu boss ngay trước khi gửi, tôn trọng combat, khu đầy và thời gian chờ của game. Khi bạn mở bảng chọn khu để thao tác tay, Manager nhường thao tác cho bạn. Có thể tắt tùy chọn ngay trong lúc theo dõi.
+
+Nhãn **đã gửi** cho biết client đã nhận thao tác. **Đang ở đây** chỉ hiện sau khi bảng khu cho biết nhân vật đang ở khu có boss. Nhật ký `boss-observations.tsv` trong thư mục dữ liệu lưu giờ máy, tên card, ID map và khu boss được chọn khi phát hiện. Biểu tượng đầu lâu chỉ xác nhận có boss trong khu.
+
 ## Dùng trên máy/VPS
 
 1. Tải ZIP `BatHoangManager-Setup-<version>.zip` trong [Releases](https://github.com/itzBaowy/WuxiaManager/releases/latest).
