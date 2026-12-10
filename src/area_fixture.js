@@ -42,12 +42,17 @@ window.efUnity={Module:{
 }};
 
 // Host integration check for two consecutive map commands, including map ID zero.
+globalThis.bhlLookupMap=name=>{
+  if(name==='vong nguyet truc ho'||name==='Vọng Nguyệt Trúc Hồ')return 'FOUND|39|Vọng Nguyệt Trúc Hồ';
+  if(name==='kinh cuc lam')return 'FOUND|1|Kinh Cức Lâm';
+  return 'MAP_UNKNOWN';
+};
 let fixtureTravelCount=0;
-globalThis.bhlMapTravel=(map,name,area)=>{
+globalThis.bhlMapTravelByName=(name,area)=>{
   ++fixtureTravelCount;
   const ok=fixtureTravelCount===1
-    ? map===15 && name==='Thạch Xà Lĩnh' && area===2
-    : fixtureTravelCount===2 && window.fixtureFirstTravel && map===0 && name==='Thanh Khê Thôn' && area===1;
+    ? name==='vong nguyet truc ho' && area===2
+    : fixtureTravelCount===2 && window.fixtureFirstTravel && name==='Thanh Khê Thôn' && area===1;
   if(fixtureTravelCount===1)window.fixtureFirstTravel=ok;
-  return ok?'HANDLED':'BLOCKED';
+  return ok?'HANDLED|'+(fixtureTravelCount===1?39:0):'BLOCKED';
 };

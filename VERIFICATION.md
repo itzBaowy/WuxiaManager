@@ -1,5 +1,7 @@
-# Kiểm chứng 1.11.14
+# Kiểm chứng 1.11.15
 
-Ngày 10/12/2026, hàm tra tên bản đồ của client 483416f3863d trả về Thạch Xà Lĩnh cho ID 15. Sau khi dùng hàm truyền tống của Manager tới khu 2, bản tin vào bản đồ từ máy chủ trả về ID 15 và chỉ số khu 1. Đọc lại trạng thái nhân vật xác nhận Thạch Xà Lĩnh, khu 2. Đã đưa nhân vật thử về bản đồ và khu ban đầu.
+Ngày 10/12/2026, tra tên trên client game đã tải ở trang chơi trả về Vọng Nguyệt Trúc Hồ (ID 39), Thạch Xà Lĩnh (15), Liệt Dương Sa Mạc (2) và Thanh Khê Thôn (0). Hàm tra chấp nhận tên không dấu và khoảng trắng thừa. Tên thử không có trong danh mục trả về `MAP_UNKNOWN`. Việc kiểm tra trên client thật chỉ đọc danh mục.
 
-Trong bài thử hai WebView cục bộ, chọn mục thứ tư trong danh sách và nhấn Truyền tống tất cả tới khu 2, sau đó gửi tiếp Thanh Khê Thôn, khu 1. Cả hai card nhận đúng các lệnh theo thứ tự. Các bộ kiểm tra JavaScript (53 bài), Manager (10 bài), khu và updater (33 bài) đều đạt.
+Bài thử hai WebView cục bộ gửi liên tiếp hai lựa chọn truyền tống, thêm Vọng Nguyệt Trúc Hồ từ tên không dấu, thử thêm trùng rồi thay mục đó bằng Kinh Cức Lâm. Bài thử đọc lại danh sách trên đĩa sau khi sửa và sau khi xóa hết. Trong lần kiểm tra khởi động lại riêng với thư mục dữ liệu mới, Manager hiện bốn mục mặc định. Sau khi xóa cả bốn bằng nút **Xóa bản đồ**, đóng và mở lại Manager, danh sách vẫn có 0 mục.
+
+Bộ JavaScript đạt 56/56 bài, bộ Manager đạt 10/10, bộ khu và 33 bài updater đều đạt. Bài tra tên riêng xác nhận việc dò không gọi hàm truyền tống.

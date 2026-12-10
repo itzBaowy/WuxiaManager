@@ -60,7 +60,7 @@ void FinishArea(bhl::AreaResult result,const std::wstring& reason={}) {
     if(!areaReport.empty()){
         auto escaped=bhl::JsString(reason.empty()?bhl::AreaResultText(result):reason);std::string ascii;for(auto c:escaped)ascii+=static_cast<char>(c);
         std::ofstream out(areaReport,std::ios::binary);
-        out<<"{\"version\":\"1.11.14\",\"targetArea\":"<<areaTarget
+        out<<"{\"version\":\"1.11.15\",\"targetArea\":"<<areaTarget
            <<",\"directRequest\":false,\"selectedInGameUI\":"<<(result==bhl::AreaResult::Selected?"true":"false")
            <<",\"confirmed\":false,\"result\":"<<static_cast<unsigned>(result)<<",\"message\":"<<ascii<<"}\n";
     }
@@ -117,7 +117,7 @@ void StartAreaFixture() {
 }
 void WriteAreaSmoke(bool passed) {
     std::ofstream out(areaSmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.14\",\"passed\":"<<(passed?"true":"false")
+    out<<"{\"version\":\"1.11.15\",\"passed\":"<<(passed?"true":"false")
         <<",\"localFixtureOnly\":true,\"areas\":[";
     for(size_t i=0;i<gameProcesses.size();++i){if(i)out<<',';out<<gameProcesses[i].fixtureArea;}
     out<<"],\"selectionCounts\":[";for(size_t i=0;i<gameProcesses.size();++i){if(i)out<<',';out<<gameProcesses[i].fixtureRequests;}out<<"]}\n";out.close();PostMessageW(window,WM_CLOSE,0,0);
@@ -134,11 +134,27 @@ void PollAreaSmoke() {
         if(a.areaResult!=bhl::AreaResult::Selected||b.areaResult!=bhl::AreaResult::Selected){WriteAreaSmoke(false);return;}
         if(a.fixtureRequests<2||b.fixtureRequests<2)return;
         if(a.fixtureRequests!=2||b.fixtureRequests!=2||a.fixtureArea!=22||b.fixtureArea!=22){WriteAreaSmoke(false);return;}
-        SendMessageW(mapSelect,CB_SETCURSEL,3,0);SetWindowTextW(areaInput,L"2");
+        SetWindowTextW(mapInput,L"vong nguyet truc ho");SetWindowTextW(areaInput,L"2");
         SendMessageW(window,WM_COMMAND,TravelApply,reinterpret_cast<LPARAM>(travelButton));
-        SendMessageW(mapSelect,CB_SETCURSEL,1,0);SetWindowTextW(areaInput,L"1");
+        SendMessageW(mapSelect,CB_SETCURSEL,1,0);PickSavedMap();SetWindowTextW(areaInput,L"1");
         SendMessageW(window,WM_COMMAND,TravelApply,reinterpret_cast<LPARAM>(travelButton));areaSmokeStage=2;
     }else if(areaSmokeStage==2&&!travelWaiting){
-        WriteAreaSmoke(a.travelResult==bhl::AreaResult::Sent&&b.travelResult==bhl::AreaResult::Sent);
+        if(a.travelResult!=bhl::AreaResult::Sent||b.travelResult!=bhl::AreaResult::Sent||a.resolvedMap!=0||b.resolvedMap!=0){WriteAreaSmoke(false);return;}
+        SetWindowTextW(mapInput,L"vong nguyet truc ho");BeginMapLookup(false);areaSmokeStage=3;
+    }else if(areaSmokeStage==3&&!lookupPanel){
+        if(savedMaps.size()!=5||savedMaps.back().id!=39||savedMaps.back().name!=L"Vọng Nguyệt Trúc Hồ"){WriteAreaSmoke(false);return;}
+        BeginMapLookup(false);areaSmokeStage=4;
+    }else if(areaSmokeStage==4&&!lookupPanel){
+        if(savedMaps.size()!=5){WriteAreaSmoke(false);return;}
+        SetWindowTextW(mapInput,L"kinh cuc lam");BeginMapLookup(true);areaSmokeStage=5;
+    }else if(areaSmokeStage==5&&!lookupPanel){
+        std::vector<SavedMap> disk;
+        if(!ReadMapList(disk)||disk.size()!=5||disk.back().id!=1||disk.back().name!=L"Kinh Cức Lâm"){WriteAreaSmoke(false);return;}
+        while(!savedMaps.empty()){
+            const auto before=savedMaps.size();DeleteSavedMap();
+            if(savedMaps.size()+1!=before){WriteAreaSmoke(false);return;}
+        }
+        disk.clear();
+        WriteAreaSmoke(ReadMapList(disk)&&disk.empty());
     }
 }

@@ -32,3 +32,59 @@ test('travel validates the destination and world and propagates client rejection
   assert.equal(f.sent.length,0);
   f.words[16]=2;f.m.dynCall_iiiiii=()=>0;assert.equal(f.run(0,f.name,1),'BLOCKED');
 });
+
+// Small catalog with sparse IDs and two names that collide only after removing accents.
+function namesFixture() {
+  const data=new ArrayBuffer(8192);
+  const m={HEAP32:new Int32Array(data),HEAPU32:new Uint32Array(data),HEAPU16:new Uint16Array(data),HEAPU8:new Uint8Array(data)};
+  const klass=64,sequence=128,iterator=160;
+  m.HEAPU8.set(new TextEncoder().encode('<get_GraphMaps>d__40\0'),256);
+  m.HEAPU32[(klass+8)/4]=256;
+  m.HEAPU32[sequence/4]=m.HEAPU32[iterator/4]=klass;
+  const rows=[[0,'Thanh Khê Thôn'],[39,'Vọng Nguyệt Trúc Hồ'],[106,'Đá'],[701,'Đà']];
+  const points=rows.map(([id,name],i)=>{
+    const info=512+i*32,label=1024+i*128;
+    m.HEAP32[(info+8)/4]=id;m.HEAPU32[(label+8)/4]=name.length;
+    m.HEAPU16.set([...name].map(c=>c.charCodeAt(0)),(label+12)/2);
+    return {id,name,info,label};
+  });
+  let i,scans=0;const sent=[];
+  m.dynCall_ii=()=>{scans++;return sequence;};
+  m.dynCall_iii=(slot,arg)=>{
+    switch(slot){
+      case 'iterator':i=-1;return iterator;
+      case 'next':return ++i<points.length;
+      case 'current':return points[i].info;
+      case 'get':return points.find(row=>row.id===arg).info;
+      case 'label':return points.find(row=>row.id===arg).label;
+    }
+  };
+  m.dynCall_vii=()=>{};
+  const context={TextDecoder,window:{efUnity:{Module:m}},bhlAreaView:()=>'READY',
+    bhlCreateGameBinding:features=>()=>({slots:Object.fromEntries(Object.keys(features[0][3]).map(k=>[k,k]))})};
+  vm.runInNewContext(source,context);
+  context.bhlMapTravel=(...args)=>{sent.push(args);return 'HANDLED';};
+  return {run:context.bhlMapTravelByName,lookup:context.bhlLookupMap,sent,scans:()=>scans};
+}
+test('typed map names resolve per client including map zero and sparse IDs',()=>{
+  const f=namesFixture();
+  assert.equal(f.run('  VONG   nguyEt truc ho ',2),'HANDLED|39');
+  assert.equal(f.run('thanh khe thon',1),'HANDLED|0');
+  assert.equal(f.run('Đà'.normalize('NFD'),12),'HANDLED|701');
+  assert.deepEqual(f.sent,[[39,'Vọng Nguyệt Trúc Hồ',2],[0,'Thanh Khê Thôn',1],[701,'Đà',12]]);
+  assert.equal(f.scans(),1);
+});
+test('ambiguous, partial and unknown names do not send travel',()=>{
+  const f=namesFixture();
+  assert.equal(f.run('da',1),'MAP_AMBIGUOUS');
+  assert.equal(f.run('Nguyệt',1),'MAP_UNKNOWN');
+  assert.equal(f.run('   ',1),'MAP_UNKNOWN');
+  assert.deepEqual(f.sent,[]);
+});
+test('looking up a destination does not move the character',()=>{
+  const f=namesFixture();
+  assert.equal(f.lookup('vong nguyet truc ho'),'FOUND|39|Vọng Nguyệt Trúc Hồ');
+  assert.equal(f.lookup('da'),'MAP_AMBIGUOUS');
+  assert.equal(f.lookup('missing'),'MAP_UNKNOWN');
+  assert.deepEqual(f.sent,[]);
+});

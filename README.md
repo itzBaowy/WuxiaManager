@@ -8,7 +8,13 @@ Các card đang chạy được mở lại sau khi khởi động lại; giữ t
 
 ## Truyền tống nhanh
 
-Trong **Màn hình game**, chọn **Khu**, chọn bản đồ rồi bấm **Truyền tống tất cả**. Mỗi lần bấm gửi một lựa chọn tới từng card đang mở. Game xử lý phí, điều kiện di chuyển và khu còn chỗ. Trạng thái “đã gửi” đếm số client chấp nhận yêu cầu. Danh sách gồm Vong Hồn Cổ Thành, Thanh Khê Thôn, Liệt Dương Sa Mạc và Thạch Xà Lĩnh.
+Trong **Màn hình game**, chọn một mục ở **Map đã lưu** hoặc nhập tên đầy đủ của bản đồ, chọn **Khu** rồi bấm **Truyền tống tất cả**. Mỗi client tra ID theo danh mục của game. Game xử lý phí, điều kiện di chuyển và khu còn chỗ. Trạng thái “đã gửi” đếm số client chấp nhận yêu cầu.
+
+- **Dò và thêm** tra tên vừa nhập trong một card đã tải game rồi lưu tên chính thức và ID. Có thể nhập không dấu, chẳng hạn `vong nguyet truc ho`. Nếu tên không dấu khớp nhiều nơi, hãy nhập lại có dấu.
+- Để thay một mục, chọn nó ở **Map đã lưu**, nhập tên địa điểm mới rồi bấm **Sửa theo tên đã nhập**. Manager kiểm tra ID trước khi lưu và báo nếu địa điểm đã có trong danh sách.
+- **Xóa bản đồ** xóa mục đang chọn. Bạn có thể xóa cả bốn mục mặc định. Các thao tác quản lý danh sách không di chuyển nhân vật.
+
+Manager lưu danh sách trên máy trong tệp `travel-maps.dat` ở thư mục dữ liệu của ứng dụng.
 
 ## Dùng trên máy/VPS
 
