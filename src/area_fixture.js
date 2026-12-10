@@ -60,17 +60,18 @@ globalThis.bhlMapTravelByName=(name,area)=>{
 let fixtureBossMoved=false;
 const fixtureSocket=new EventTarget();
 BhlBossSocket.attach(fixtureSocket);
-function fixtureBoard(mark){
+function fixtureBoard(mark,map=2){
   // Shards 31, 40 and 41. Both VIP rows carry skulls even when 41 clears.
-  const packet=Uint8Array.of(170,4,1,0,8,20,0,0,0,0,0,0,0,0,0,0,41,3,
+  const packet=Uint8Array.of(170,map*2,1,0,8,20,0,0,0,0,0,0,0,0,0,0,41,3,
     60,0,0,0,12,78,0,0,0,12,80,0,0,0,mark?12:0);
   fixtureSocket.dispatchEvent(new MessageEvent('message',{data:Uint8Array.of(222,2,82,packet.length*2,...packet).buffer}));
 }
 globalThis.BhlBossWatch={
-  requestBoard:map=>{if(fixtureScout&&map===2)fixtureBoard(true);},
+  requestBoard:map=>{if(fixtureScout)fixtureBoard(true,map);},
   follow:(map,area,wave,bossType)=>{
-    if(map!==2||area!==41)return 'BLOCKED';
-    if(bossType)return bossType===963?'NAMED|2|41':'BLOCKED';
+    if(area!==41)return 'BLOCKED';
+    if(bossType)return map===15&&bossType===964?'NAMED|15|41':'BLOCKED';
+    if(map!==2)return 'BLOCKED';
     if(fixtureBossMoved)return 'HERE|2|41';
     fixtureBossMoved=true;setTimeout(()=>fixtureBoard(fixtureScout),30);return 'SENT|2|41';
   },

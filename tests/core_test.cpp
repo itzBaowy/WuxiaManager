@@ -85,7 +85,13 @@ int wmain(int argc, wchar_t** argv) {
             const auto bit=std::uint64_t{1}<<(area-1);
             Check(bhl::NonVipBossShards(bit)==(area>=31&&area<=40?0:bit),"Incorrect VIP shard boundary.");
         }
-        constexpr auto snake=bhl::BossChoice::KimHoan;
+        constexpr auto snake=*bhl::FindBoss(2,952);
+        Check(bhl::FindBoss(8,952)&&!bhl::FindBoss(8,963),"Secondary location or map filter incorrect.");
+        Check(bhl::FindBoss(15,964)&&bhl::FindBoss(9,1252)&&bhl::FindBoss(2,1062),"Missing named destination.");
+        for(const auto& boss:bhl::bossCatalog){
+            Check(boss.type>3&&boss.type<4096&&boss.maps.size()>0,"Boss cannot be addressed.");
+            for(int map:boss.maps)Check(bhl::FindBoss(map,boss.type)==&boss,"Ambiguous boss destination.");
+        }
         constexpr unsigned start=7*3600; // 14:00 in UTC+7
         Check(schedule.Observe(snake,1,start-600,1000)==0,"Pre-wave skull triggered.");
         Check(schedule.Observe(snake,1,start-1,600000)==0,"Baseline changed after observation gap.");
@@ -93,7 +99,7 @@ int wmain(int argc, wchar_t** argv) {
         Check(schedule.Observe(snake,9,start+1,602000)==8,"New shard was not selected.");
         Check(schedule.Observe(snake,25,start+2,603000)==24,"Multiple new shards lost.");
         Check(schedule.Observe(snake,1,start+3,604000)==0,"Vanished skull retained.");
-        Check(!bhl::BossHour(bhl::BossChoice::SonTieu,14),"Wrong boss schedule.");
+        Check(!bhl::BossWindow(*bhl::FindBoss(2,950),start),"Wrong boss schedule.");
         Check(schedule.Observe(snake,33,start+61,662000)==0,"Stale observation treated as a new skull.");
         Check(schedule.Observe(snake,41,start+62,663000)==8,"Fresh in-hour skull was missed.");
         std::cout << "PASS boss schedule and pre-existing shard exclusion\n11/11 native checks passed\n";

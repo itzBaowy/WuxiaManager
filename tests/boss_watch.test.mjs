@@ -89,7 +89,7 @@ test('named destination uses the exact boss type once per wave, independent of t
     assert.equal(c.api.follow(2,1,12,type),'NAMED|2|1');
     assert.equal(c.api.follow(2,1,12,type),'NAMED|2|1');
     assert.deepEqual(c.moves,[[2,type]]);
-    assert.equal(c.api.follow(2,1,13,999),'UNSUPPORTED');
+    assert.equal(c.api.follow(2,1,13,-1),'UNSUPPORTED');
     assert.equal(c.api.follow(9,1,14,type),'OTHER');
     assert.equal(c.moves.length,1);
   }
@@ -106,4 +106,14 @@ test('VIP skulls cannot trigger the local watcher or a queued boss command',()=>
   c.put(c.rows[2]+8,40);
   assert.equal(c.fresh(),'FOUND|2|41');
   assert.equal(c.api.enter(),'SENT|2|41');
+});
+
+test('selected boss on a second map is passed to the game with its own type ID',()=>{
+  const c=card();
+  c.put(256+8,9);
+  assert.equal(c.api.follow(9,41,17,1252),'NAMED|9|41');
+  assert.deepEqual(c.moves,[[9,1252]]);
+  assert.equal(c.api.follow(2,41,18,952),'OTHER');
+  assert.equal(c.api.follow(9,31,19,1252),'BLOCKED');
+  assert.equal(c.moves.length,1);
 });

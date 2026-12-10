@@ -111,7 +111,7 @@ globalThis.BhlBossWatch=(()=>{
     if(!c||c.map!==map)return 'OTHER';
     const result=status=>status+'|'+map+'|'+area;
     if(bossType){
-      if(map!==2||![950,952,963].includes(bossType))return 'UNSUPPORTED';
+      if(!Number.isInteger(bossType)||bossType<1||bossType>4095)return 'UNSUPPORTED';
       if(attempt?.wave===wave&&attempt.save===c.save&&attempt.bossType===bossType)return result('NAMED');
       const binding=namedBinding(c.m);
       if(!binding)return 'UNSUPPORTED';
