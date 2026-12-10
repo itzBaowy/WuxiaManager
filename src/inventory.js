@@ -88,7 +88,7 @@ globalThis.installBhlInventory=function installBhlInventory(Socket,options){
   function allowed(s){try{const u=new URL(s.url);return u.origin==='wss://bathoangluc.online'&&u.pathname==='/ws';}catch{return false;}}
   const hook=function(data){
     if(!disposed&&allowed(this)&&!seen.has(this)){
-      seen.add(this);current=this;const token=++epoch;reader.reset();let queue=Promise.resolve();
+      seen.add(this);current=this;options.socketOpened?.(this);const token=++epoch;reader.reset();let queue=Promise.resolve();
       const message=e=>{queue=queue.then(async()=>{
         if(disposed||token!==epoch)return;
         const d=e.data;let b;
@@ -108,9 +108,10 @@ globalThis.installBhlInventory=function installBhlInventory(Socket,options){
 if(typeof window!=='undefined'&&location.origin==='https://bathoangluc.online'&&location.pathname.startsWith('/play/')){
   const bridge=installBhlInventory(WebSocket,{
     build:()=>BhlBuilds.documentBuild(document),name:bhlInventoryName,
+    socketOpened:s=>globalThis.BhlBossSocket?.attach(s),
     changed:value=>chrome.webview.postMessage('BHL_INVENTORY|'+JSON.stringify(value)),
   });
   globalThis.BhlInventory=bridge.reader;
   const timer=setInterval(()=>bridge.reader.retryNames(),1000);
-  addEventListener('pagehide',()=>{clearInterval(timer);bridge.dispose();},{once:true});
+  addEventListener('pagehide',()=>{clearInterval(timer);bridge.dispose();globalThis.BhlBossSocket?.dispose();},{once:true});
 }

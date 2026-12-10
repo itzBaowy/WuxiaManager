@@ -60,7 +60,7 @@ void FinishArea(bhl::AreaResult result,const std::wstring& reason={}) {
     if(!areaReport.empty()){
         auto escaped=bhl::JsString(reason.empty()?bhl::AreaResultText(result):reason);std::string ascii;for(auto c:escaped)ascii+=static_cast<char>(c);
         std::ofstream out(areaReport,std::ios::binary);
-        out<<"{\"version\":\"1.11.17\",\"targetArea\":"<<areaTarget
+        out<<"{\"version\":\"1.11.18\",\"targetArea\":"<<areaTarget
            <<",\"directRequest\":false,\"selectedInGameUI\":"<<(result==bhl::AreaResult::Selected?"true":"false")
            <<",\"confirmed\":false,\"result\":"<<static_cast<unsigned>(result)<<",\"message\":"<<ascii<<"}\n";
     }
@@ -111,13 +111,13 @@ void PollArea() {
 void StartAreaFixture() {
     // Run the production selection bridge in both WebViews against a local game model.
     auto page=L"<!doctype html><title>Local game picker fixture</title><script>"+FillSource(104)
-        +L"\nglobalThis.fixtureScout="+(startupLoginCard==L"fixture_one"?L"true":L"false")+L";\n"+FillSource(113)+L"</script>";
+        +L"\n"+FillSource(117)+L"\nglobalThis.fixtureScout="+(startupLoginCard==L"fixture_one"?L"true":L"false")+L";\n"+FillSource(113)+L"</script>";
     web->NavigateToString(page.c_str());
     SetTimer(window,4,250,nullptr);
 }
 void WriteAreaSmoke(bool passed) {
     std::ofstream out(areaSmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.17\",\"passed\":"<<(passed?"true":"false")
+    out<<"{\"version\":\"1.11.18\",\"passed\":"<<(passed?"true":"false")
         <<",\"localFixtureOnly\":true,\"bossDispatchToLastReplyMs\":"<<smokeLastResponseMs<<",\"bossReplies\":"<<smokeBossReplies<<",\"areas\":[";
     for(size_t i=0;i<std::min<size_t>(2,gameProcesses.size());++i){if(i)out<<',';out<<gameProcesses[i].fixtureArea;}
     out<<"],\"selectionCounts\":[";for(size_t i=0;i<std::min<size_t>(2,gameProcesses.size());++i){if(i)out<<',';out<<gameProcesses[i].fixtureRequests;}out<<"]}\n";out.close();PostMessageW(window,WM_CLOSE,0,0);
@@ -166,6 +166,12 @@ void PollAreaSmoke() {
         SendMessageW(bossToggle,BM_CLICK,0,0);areaSmokeStage=7;
     }else if(areaSmokeStage==7&&std::all_of(gameProcesses.begin(),gameProcesses.end(),[](auto& g){
         return g.bossLabel.find(L"đang ở đây")!=std::wstring::npos;
+    })){
+        if(SendMessageW(bossNameSelect,CB_GETCOUNT,0,0)!=4){WriteAreaSmoke(false);return;}
+        SendMessageW(bossNameSelect,CB_SETCURSEL,3,0);
+        SelectBossName();areaSmokeStage=8;
+    }else if(areaSmokeStage==8&&std::all_of(gameProcesses.begin(),gameProcesses.end(),[](auto& g){
+        return g.bossLabel.find(L"đã gửi yêu cầu tìm Liệt Dương Hạt Vương")!=std::wstring::npos;
     })){
         SendMessageW(bossToggle,BM_CLICK,0,0);
         WriteAreaSmoke(!bossEnabled&&smokeBossReplies==6&&std::all_of(gameProcesses.begin(),gameProcesses.end(),

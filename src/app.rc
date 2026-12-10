@@ -19,4 +19,5 @@
 114 RCDATA "area_binding.js"
 115 RCDATA "map_travel.js"
 116 RCDATA "boss_watch.js"
+117 RCDATA "boss_socket.js"
 201 RCDATA "launcher-public-key.blob"

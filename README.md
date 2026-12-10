@@ -18,11 +18,11 @@ Manager lưu danh sách trên máy trong tệp `travel-maps.dat` ở thư mục 
 
 ## Tự vào khu boss
 
-Trong **Màn hình game**, chọn map ở ô cạnh **Tự vào khu boss**. Mặc định là **Liệt Dương Sa Mạc**. Đưa các card đến đó bằng **Truyền tống tất cả**, rồi bật **Tự vào khu boss**. Manager lưu lựa chọn cho lần khởi động sau.
+Trong **Màn hình game**, chọn map cạnh **Tự vào khu boss**, chọn boss ở danh sách bên dưới rồi bật theo dõi. Đưa các card đến map đã chọn bằng **Truyền tống tất cả**. Manager lưu map và lựa chọn boss cho lần mở sau.
 
-Ngay khi một card nhận bảng khu mới có đầu lâu, Manager phát cùng một khu đích tới tất cả card. Card đang ở map đã chọn gọi hàm đổi khu của game dù bảng khu riêng chưa kịp cập nhật. Card đang ở khu đích giữ nguyên vị trí, còn card ở map khác tiếp tục chờ. Nếu có nhiều đầu lâu mới trong cùng bản cập nhật, Manager chọn khu mới có số nhỏ nhất. Combat, khu đầy, thời gian chờ và thứ tự xử lý thuộc về game.
+**Liệt Dương Sa Mạc** có ba lựa chọn theo tên. Với **Sơn Tiêu Vương** và **Kim Hoàn Xà Vương**, Manager dùng lịch của client theo UTC+7 và so sánh các bản tin bảng khu liên tiếp. Khu đã có đầu lâu trước giờ và còn giữ dấu sẽ được bỏ qua. Một dấu mới trong giờ của boss và không kèm cờ sự kiện sẽ kích hoạt yêu cầu. Bật theo dõi trước giờ xuất hiện để Manager có dữ liệu đối chiếu. Với **Liệt Dương Hạt Vương**, dấu boss cùng cờ sự kiện ở một khu là tín hiệu để gửi yêu cầu theo tên. Khi một card thấy tín hiệu, mọi card trên map đó gọi thao tác tìm khu của đúng ID boss. Trạng thái **đã gửi yêu cầu tìm** xác nhận client đã gửi thao tác.
 
-Manager theo dõi thay đổi theo khung hình game và có nhịp kiểm tra dự phòng 125 ms cho card chạy nền. **Đã gửi** là trạng thái client nhận thao tác. **Đang ở đây** là trạng thái client đã ở khu đích. Nhật ký `boss-observations.tsv` trong thư mục dữ liệu ghi giờ máy, tên card, ID map và khu được xử lý.
+**Mọi boss** dùng được trên tất cả map. Khi card đầu tiên nhận dấu qua WebSocket, Manager phát lệnh chọn khu ngay cho nhóm. Nếu nhiều khu mới cùng có dấu trong một bản tin, Manager chọn khu có số nhỏ nhất. Không cần mở bảng khu. Combat, khu đầy và thời gian chờ do game xử lý.
 
 ## Dùng trên máy/VPS
 

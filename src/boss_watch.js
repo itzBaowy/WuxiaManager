@@ -10,37 +10,12 @@ globalThis.BhlBossWatch=(()=>{
     ['Emberfall.State.dll','Emberfall.State','ShardView',{}, {mapView:'MapId',mineView:'Mine',on:['On','byte'],peek:['Peek','byte'],stamp:'At'}],
     ['Emberfall.State.dll','Emberfall.State','ShardRow',{}, {boss:['Boss','byte'],closed:['Closed','byte']}]
   ]);
-  let cached=null,verifyAt=0,frameId=0,watchEpoch=0,wakeView=0,wakeStamp=-1;
-  function stopFrames(){
-    if(frameId)window.cancelAnimationFrame(frameId);
-    frameId=watchEpoch=wakeView=0;wakeStamp=-1;
-  }
-  function publishBoard(result,map,epoch){
-    if(!epoch||!result.startsWith('BOARD|')||!window.chrome?.webview)return result;
-    window.chrome.webview.postMessage('BHL_BOSS_BOARD|'+epoch+'|'+map+'|'+result.slice(6));
-    return '';
-  }
-  function startFrames(epoch){
-    if(!epoch||watchEpoch===epoch||!window.requestAnimationFrame||!window.chrome?.webview)return;
-    stopFrames();watchEpoch=epoch;
-    function frame(){
-      frameId=0;
-      const c=cached;
-      try{
-        if(c&&last&&Date.now()<verifyAt&&window.efUnity?.Module===c.m){
-          const view=c.read(c.s.now,c.session),stamp=view?c.word(view,c.o.stamp):0;
-          if((view!==last.view||stamp!==last.stamp)&&(view!==wakeView||stamp!==wakeStamp)){
-            wakeView=view;wakeStamp=stamp;
-            publishBoard(poll(Date.now(),c.map),c.map,epoch);
-          }
-        }
-      }finally{if(watchEpoch===epoch)frameId=window.requestAnimationFrame(frame);}
-    }
-    frameId=window.requestAnimationFrame(frame);
-  }
+  const namedBinding=bhlCreateGameBinding([
+    ['Emberfall.State.dll','Emberfall.State','GameSession',{byName:['GoBossKhu','mapId','bossType']},{}]
+  ]);
   let next=0,request=null,candidate=null,attempt=null,zone=null,last=null;
   const interval=15000,timeout=8000;
-  function reset(){stopFrames();cached=null;verifyAt=0;next=0;request=null;candidate=null;attempt=null;zone=null;last=null;}
+  function reset(){next=0;request=null;candidate=null;attempt=null;zone=null;last=null;}
   function context(){
     if(bhlAreaView()!=='READY')return null;
     const m=window.efUnity?.Module;
@@ -84,21 +59,12 @@ globalThis.BhlBossWatch=(()=>{
     const reason=c.m.dynCall_iiii(c.s.block,c.session,row,0);
     return !reason||c.word(reason,8)===0;
   }
-  function poll(time=Date.now(),mapFilter=null){
-    // Most samples see the same board. Recheck the world context on a changed
-    // board or at least once a second; never act using the cached context.
-    if(mapFilter!==null&&cached&&time<verifyAt&&time<next&&!request&&last){
-      const c=cached;
-      if(window.efUnity?.Module===c.m&&c.read(c.s.now,c.session)===last.view&&
-          last.view&&c.word(last.view,c.o.stamp)===last.stamp)return '';
-    }
+  function poll(time=Date.now()){
     candidate=null;
     if(!zone&&time<next)return '';
     const c=context();
     if(!c){reset();next=time+3000;return 'WORLD';}
     if(zone?.save!==c.save||zone?.map!==c.map){request=null;attempt=null;last=null;next=0;zone={save:c.save,map:c.map};}
-    if(mapFilter!==null&&c.map!==mapFilter){reset();next=time+500;return 'OTHER';}
-    cached=c;verifyAt=time+1000;
     const stamp=c.view?c.word(c.view,c.o.stamp):0;
     const changed=last&&(c.view!==last.view||stamp!==last.stamp);
     if(!last)last={view:c.view,stamp};
@@ -113,10 +79,6 @@ globalThis.BhlBossWatch=(()=>{
     }
     last={view:c.view,stamp};request=null;next=time+interval;
     const marked=[...rows.keys()].filter(id=>c.byte(rows.get(id),c.o.boss)===1).sort((x,y)=>x-y);
-    if(mapFilter!==null){
-      let mask=0n;for(const id of marked)mask|=1n<<BigInt(id);
-      return 'BOARD|'+mask.toString(16);
-    }
     if(!marked.length){attempt=null;return 'CLEAR';}
     const result=(state,id)=>state+'|'+c.map+'|'+(id+1);
     if(marked.includes(c.mine)){attempt=null;return result('HERE',c.mine);}
@@ -141,11 +103,20 @@ globalThis.BhlBossWatch=(()=>{
     if(ok)attempt={id:target.id,time};
     return (ok?'SENT':'BLOCKED')+'|'+c.map+'|'+(target.id+1);
   }
-  function follow(map,area,wave){
+  function follow(map,area,wave,bossType=0){
     if(!Number.isInteger(area)||area<1||area>50)return 'STALE';
     const c=context(),id=area-1;
     if(!c||c.map!==map)return 'OTHER';
     const result=status=>status+'|'+map+'|'+area;
+    if(bossType){
+      if(map!==2||![950,952,963].includes(bossType))return 'UNSUPPORTED';
+      if(attempt?.wave===wave&&attempt.save===c.save&&attempt.bossType===bossType)return result('NAMED');
+      const binding=namedBinding(c.m);
+      if(!binding)return 'UNSUPPORTED';
+      const ok=c.m.dynCall_iiiii(binding.slots.byName,c.session,map,bossType,0);
+      if(ok)attempt={wave,save:c.save,bossType};
+      return result(ok?'NAMED':'BLOCKED');
+    }
     if(c.mine===id){attempt=null;return result('HERE');}
     // The first reporting card supplies the skull. Use the client's own move
     // operation immediately, even before this card has received a shard list.
@@ -157,9 +128,9 @@ globalThis.BhlBossWatch=(()=>{
     return result(ok?'SENT':'BLOCKED');
   }
   function checked(fn){return (...args)=>{try{return fn(...args);}catch{reset();next=Date.now()+interval;return 'UNSUPPORTED';}};}
-  return {poll:checked(poll),enter:checked(enter),board:checked((map,epoch)=>{
-    const result=poll(Date.now(),map);
-    if(cached?.map===map)startFrames(epoch);
-    return publishBoard(result,map,epoch);
-  }),follow:checked(follow),reset};
+  function requestBoard(map){
+    const c=context();
+    if(c&&c.map===map)c.m.dynCall_vii(c.s.ask,c.session,0);
+  }
+  return {poll:checked(poll),enter:checked(enter),requestBoard:checked(requestBoard),follow:checked(follow),reset};
 })();

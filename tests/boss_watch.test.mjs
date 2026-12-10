@@ -10,12 +10,13 @@ function card(){
   const area={offsets:{session:8,save:8,phase:8,rows:52,size:12,items:8,capacity:12,data:16,shard:8},
     slots:{current:'current',open:'open'}};
   const o={map:24,changing:28,mapId:8,mapView:8,mineView:16,on:12,peek:50,stamp:56,boss:26,closed:24};
-  const s={now:'now',mine:'mine',ask:'ask',room:'room',block:'block',move:'move'};
+  const s={now:'now',mine:'mine',ask:'ask',room:'room',block:'block',move:'move',byName:'byName'};
   put(64+8,128);put(128+8,192);put(192+8,2);put(192+24,256);put(256+8,2);
   const view=320,list=448,arr=544,rows=[640,704,768],requests=[],moves=[];
   put(view+8,2);bytes[view+12]=1;put(view+52,list);put(list+8,arr);put(list+12,rows.length);
   put(arr+12,rows.length);rows.forEach((row,i)=>{put(arr+16+i*4,row);put(row+8,i);});
   const module={HEAPU8:bytes,HEAPU32:words,
+    dynCall_iiiii:(slot,session,map,boss)=>{assert.equal(slot,'byName');assert.equal(session,128);moves.push([map,boss]);return moveOk;},
     dynCall_ii:()=>opened?1024:0,dynCall_iii:slot=>slot==='now'?view:slot==='mine'?words[(view+16)/4]:opened,
     dynCall_vii:slot=>{assert.equal(slot,'ask');requests.push(t);},
     dynCall_iiii:(slot,session,arg)=>{assert.equal(session,128);
@@ -64,13 +65,6 @@ test('a changed but incomplete board times out and a later valid response recove
   c.advance(8500);assert.equal(c.api.poll(),'STALE');c.advance(8000);c.api.poll();
   assert.equal(c.requests.length,2);c.bytes[c.view+50]=0;assert.equal(c.fresh(),'FOUND|2|2');
 });
-test('group scout reports all skulls on the selected map and never moves during observation',()=>{
-  const c=card();c.mark(0);c.mark(2);
-  assert.equal(c.api.board(2),'');
-  c.put(c.view+56,24);assert.equal(c.api.board(2),'BOARD|5');
-  c.advance(1100);assert.equal(c.api.board(9),'OTHER');
-  assert.deepEqual(c.moves,[]);assert.equal(c.requests.length,1);
-});
 test('group follower can act before its own skull update, once, only on the matching map',()=>{
   const c=card();
   assert.equal(c.api.follow(9,3),'OTHER');
@@ -82,20 +76,21 @@ test('group follower can act before its own skull update, once, only on the matc
   c.world(false);assert.equal(c.api.follow(2,2),'OTHER');assert.deepEqual(c.moves,[2]);
 });
 
-test('a rendered shard update wakes the host once and disabling cancels the frame subscription',()=>{
-  const c=card(),frames=new Map(),messages=[];let next=0;
-  c.window.requestAnimationFrame=cb=>{frames.set(++next,cb);return next;};
-  c.window.cancelAnimationFrame=id=>frames.delete(id);
-  c.window.chrome={webview:{postMessage:message=>messages.push(message)}};
-  function frame(){const [id,run]=frames.entries().next().value;frames.delete(id);run();}
-  c.api.board(2,7);c.mark(1);c.put(c.view+56,11);frame();frame();
-  assert.deepEqual(messages,['BHL_BOSS_BOARD|7|2|2']);assert.equal(c.api.board(2,7),'');
-  c.api.reset();assert.equal(frames.size,0);
-});
-
 test('client rejection is reported and a new group wave can request the same shard immediately',()=>{
   const c=card();c.moveResult(false);assert.equal(c.api.follow(2,2,1),'BLOCKED|2|2');
   c.moveResult(true);assert.equal(c.api.follow(2,2,1),'SENT|2|2');
   assert.equal(c.api.follow(2,2,1),'SENT|2|2');assert.deepEqual(c.moves,[1,1]);
   assert.equal(c.api.follow(2,2,2),'SENT|2|2');assert.deepEqual(c.moves,[1,1,1]);
+});
+
+test('named destination uses the exact boss type once per wave, independent of the triggering shard',()=>{
+  for(const type of [950,952,963]){
+    const c=card();
+    assert.equal(c.api.follow(2,1,12,type),'NAMED|2|1');
+    assert.equal(c.api.follow(2,1,12,type),'NAMED|2|1');
+    assert.deepEqual(c.moves,[[2,type]]);
+    assert.equal(c.api.follow(2,1,13,999),'UNSUPPORTED');
+    assert.equal(c.api.follow(9,1,14,type),'OTHER');
+    assert.equal(c.moves.length,1);
+  }
 });

@@ -58,17 +58,20 @@ globalThis.bhlMapTravelByName=(name,area)=>{
 };
 
 let fixtureBossMoved=false;
+const fixtureSocket=new EventTarget();
+BhlBossSocket.attach(fixtureSocket);
+function fixtureBoard(mark){
+  // Map 2, four ready shards, one explicit row at zero-based shard 3.
+  const packet=Uint8Array.of(170,4,1,0,8,20,0,0,0,0,0,0,0,0,0,0,4,1,6,0,0,0,mark?12:0);
+  fixtureSocket.dispatchEvent(new MessageEvent('message',{data:Uint8Array.of(222,2,82,packet.length*2,...packet).buffer}));
+}
 globalThis.BhlBossWatch={
-  board:(map,epoch)=>{
-    if(map!==2)return 'OTHER';
-    if(fixtureScout||fixtureBossMoved)
-      chrome.webview.postMessage('BHL_BOSS_BOARD|'+epoch+'|'+map+'|'+(fixtureScout?'8':'0'));
-    return '';
-  },
-  follow:(map,area)=>{
+  requestBoard:map=>{if(fixtureScout&&map===2)fixtureBoard(true);},
+  follow:(map,area,wave,bossType)=>{
     if(map!==2||area!==4)return 'BLOCKED';
+    if(bossType)return bossType===963?'NAMED|2|4':'BLOCKED';
     if(fixtureBossMoved)return 'HERE|2|4';
-    fixtureBossMoved=true;return 'SENT|2|4';
+    fixtureBossMoved=true;setTimeout(()=>fixtureBoard(fixtureScout),30);return 'SENT|2|4';
   },
   reset:()=>{fixtureBossMoved=false;}
 };

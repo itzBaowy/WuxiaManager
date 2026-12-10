@@ -1,15 +1,19 @@
-# Kiểm chứng 1.11.17
+# Kiểm chứng 1.11.18
 
-Trên Windows x64, chạy Manager với `--data-dir <thư-mục-thử-riêng> --area-smoke <kết-quả.json>`. Mỗi lần thử mở sáu WebView cục bộ. Chỉ card đầu tiên báo khu 4 có đầu lâu trên Liệt Dương Sa Mạc (map 2). Năm card còn lại chỉ bắt đầu báo bảng khu sau khi đã nhận lệnh di chuyển. Cả sáu đều gọi thao tác cho khu 4, báo đã ở đó, rồi dừng theo dõi khi tắt nút.
+## Bảng khu trên phiên chơi thật
 
-| Lần thử | Card phản hồi | Từ lúc Manager nhận bảng mới đến khi nhận phản hồi gửi lệnh của card cuối |
-| --- | --- | --- |
-| 1 | 6/6 | 4,51 ms |
-| 2 | 6/6 | 4,81 ms |
-| 3 | 6/6 | 5,09 ms |
+Ngày 10/12/2026 lúc 13:47:31 UTC+7, nhân vật thử đang ở khu 1, Liệt Dương Sa Mạc. Bộ giải mã của Manager đọc được dấu boss tại khu **2 và 26** từ WebSocket. Dữ liệu mà bảng khu của game dùng để hiển thị có 40 hàng, cũng đánh dấu boss ở khu **2 và 26**. Một lần đối chiếu trước đó cho thấy cả hai danh sách đều trống. Phép đo trên phiên thật chỉ đọc và yêu cầu làm mới bảng khu.
 
-Đo bằng `QueryPerformanceCounter`. Đây là phần điều phối trong Manager và các WebView thử nghiệm trên máy phát triển. Thời gian game phát bản cập nhật, độ trễ mạng và thời gian máy chủ xác nhận nhân vật đến khu cần đo riêng trên phiên chơi thật.
+Trên client `483416f3863d`, bản tin bảng khu có mã 170. Khung 222 có thể chứa nhiều bản tin con với độ dài riêng. Mỗi hàng khu có cờ boss và cờ sự kiện riêng. Để lặp lại phép đo, giải mã một bản tin bảng khu trên kết nối của nhân vật, so sánh map, khu hiện tại và các khu có cờ boss với `ShardView.Rows` trên cùng phiên. Số khu hiển thị bắt đầu từ 1.
 
-Trong lần kiểm tra giao diện với thư mục dữ liệu mới, ô theo dõi boss và ô truyền tống cùng hiện Liệt Dương Sa Mạc. Chọn Thanh Khê Thôn (ID 0), bật theo dõi, đóng rồi mở lại Manager. Cả hai ô khôi phục đúng map và tùy chọn vẫn bật.
+## Chọn boss theo map
 
-Bộ JavaScript đạt 65/65 bài, bộ Manager đạt 10/10, bộ khu và 33 bài updater đều đạt. Bài thử JavaScript xác nhận card có thể gọi thao tác dù chưa có bảng khu của chính nó, card khác map không chuyển, game có thể từ chối và đợt mới có thể chọn lại cùng khu. Lần đo này dùng card thử, không di chuyển nhân vật thật.
+Trên cùng client, `BossDef.Name` xác nhận Sơn Tiêu Vương (950), Kim Hoàn Xà Vương (952) và Liệt Dương Hạt Vương (963). Hai boss đầu có điểm xuất hiện cấu hình trên map 2. `Bosses.KingOf(2)` trả 963. Lịch `Bosses.HoursOf` của hai boss đầu được ghi ở [kết quả kiểm chứng trước](docs/verification-1.11.16.md). Hai nhóm của Kim Hoàn Xà Vương và Liệt Dương Hạt Vương có chung các mốc giờ trong danh mục.
+
+Manager dùng cờ trên bảng khu và lịch để phát hiện thời điểm gửi. Khi người chơi đã chọn tên, card gọi `GameSession.GoBossKhu(mapId, bossType)`. Đã xác minh chữ ký phương thức trên build này. Phép thử phiên thật chưa xác nhận máy chủ đã đưa một nhân vật tới từng boss.
+
+## Kiểm thử bản phát hành
+
+- 69 bài JavaScript đạt, gồm khung gộp trên WebSocket cục bộ, bản tin lỗi, phiên kết nối thay đổi, chọn đúng ID cho cả ba boss và chống gửi lặp trong cùng đợt.
+- Build Windows x64 đạt 11/11 kiểm tra native, kiểm tra chọn khu và 33 kiểm tra updater. Kiểm tra theo lịch tái hiện dấu khu có sẵn trước 14 giờ và dấu mới sau 14 giờ.
+- Chạy Manager với `--data-dir <thư-mục-thử> --area-smoke <tệp-kết-quả.json>`. Trong mô hình sáu WebView, một card báo dấu đã đủ để điều phối cả sáu. Bài thử chuyển sang Liệt Dương Hạt Vương bằng danh sách của Manager và xác nhận cả sáu card nhận yêu cầu theo tên.

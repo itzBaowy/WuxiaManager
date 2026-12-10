@@ -1,4 +1,6 @@
 #include "core.h"
+#include "boss_schedule.h"
+#include <chrono>
 #include "ocr.h"
 #include "area.h"
 #include "area_ocr_config.h"
@@ -29,7 +31,7 @@ using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
 namespace fs = std::filesystem;
 
-enum : int { Name = 100, Email, Password, Confirm, SaveCard, NewCard, Cards, DeleteCard, OpenRegister, OpenGame, EditCard, HidePanel, AccountsView, GamesView, GridView, AreaInput, AreaApply, AreaCancel, EcoMode, InventoryView, CheckUpdates, MapSelect, TravelApply, MapAdd, MapEdit, MapDelete, BossToggle, BossMap };
+enum : int { Name = 100, Email, Password, Confirm, SaveCard, NewCard, Cards, DeleteCard, OpenRegister, OpenGame, EditCard, HidePanel, AccountsView, GamesView, GridView, AreaInput, AreaApply, AreaCancel, EcoMode, InventoryView, CheckUpdates, MapSelect, TravelApply, MapAdd, MapEdit, MapDelete, BossToggle, BossMap, BossName };
 constexpr UINT BossModeMessage=WM_APP+59, BossNoticeMessage=WM_APP+60, BossCapabilityMessage=WM_APP+61, BossTargetMessage=WM_APP+62;
 constexpr UINT TravelRequestMessage=WM_APP+57, TravelReplyMessage=WM_APP+58;
 constexpr UINT GameReadyMessage = WM_APP + 41;
@@ -260,7 +262,7 @@ struct App {
         if(!graphicsSmokeReport.empty()) {
             std::ofstream report(graphicsSmokeReport,std::ios::binary);
             auto escaped=bhl::JsString(message);std::string ascii;for(wchar_t c:escaped)ascii+=static_cast<char>(c);
-            report << "{\"version\":\"1.11.17\",\"passed\":" << (pass?"true":"false")
+            report << "{\"version\":\"1.11.18\",\"passed\":" << (pass?"true":"false")
                 << ",\"graphicsDefaultsApplied\":" << (graphicsApplied?"true":"false")
                 << ",\"browserMuted\":" << (BrowserMuted()?"true":"false") << ",\"message\":" << ascii << "}\n";
             report.close();PostMessageW(window,WM_CLOSE,0,0);return;
@@ -509,7 +511,7 @@ struct App {
     }
     void WriteHostSmoke(bool passed) {
         std::ofstream report(hostSmokeReport,std::ios::binary);
-        report << "{\"version\":\"1.11.17\",\"passed\":" << (passed?"true":"false")
+        report << "{\"version\":\"1.11.18\",\"passed\":" << (passed?"true":"false")
             << ",\"allWebViewsMuted\":" << (passed?"true":"false")
             << ",\"embeddedGames\":2,\"distinctProcesses\":" << (gameProcesses.size()==2&&gameProcesses[0].processId!=gameProcesses[1].processId?"true":"false")
             << ",\"browserContextsRan\":" << (hostSmokeStage>0?"true":"false")
@@ -729,7 +731,7 @@ struct App {
         show(webTitle,browserShown && !gamesVisible);show(webHint,browserShown && !gamesVisible);show(dismiss,(editorOpen || browserShown) && !gamesVisible);
         for(auto control:{cards,cardsLabel,game,edit,remove})show(control,!gamesVisible);
         show(gridButton,gamesVisible);
-        for(auto control:{areaLabel,areaInput,areaApply,mapInput,mapSelect,mapAdd,mapEdit,mapDelete,mapListLabel,travelButton,bossToggle,bossMapSelect})show(control,gamesVisible);
+        for(auto control:{areaLabel,areaInput,areaApply,mapInput,mapSelect,mapAdd,mapEdit,mapDelete,mapListLabel,travelButton,bossToggle,bossMapSelect,bossNameSelect})show(control,gamesVisible);
         move(title,24,18,std::min(440,w-470),29); move(subtitle,24,50,std::max(280,w-470),20);
         move(versionLabel,w-422,56,192,22);move(checkUpdates,w-216,54,192,24);
         move(fresh,w-216,22,192,34); move(dismiss,w-366,22,136,34);
@@ -737,7 +739,8 @@ struct App {
         move(bossToggle,500,82,137,30);move(bossMapSelect,640,82,std::min(240,w-657),225);
         move(areaLabel,24,125,32,22);move(areaInput,61,120,46,30);move(areaApply,117,120,146,30);
         move(mapInput,279,120,210,30);move(travelButton,499,120,174,30);move(mapAdd,683,120,128,30);
-        move(mapListLabel,24,161,74,22);move(mapSelect,103,156,275,165);move(mapEdit,388,156,198,30);move(mapDelete,596,156,114,30);
+        move(mapListLabel,24,161,74,22);move(mapSelect,103,156,200,165);move(mapEdit,313,156,154,30);move(mapDelete,477,156,100,30);
+        move(bossNameSelect,588,156,std::min(270,w-610),175);
         move(ecoSelect,w-422,22,192,220);show(ecoSelect,!editorOpen&&!browserShown);
         int gridWidth = w-48;
         if (editorOpen) gridWidth = std::max(240,w-428);
@@ -822,7 +825,8 @@ struct App {
         gridButton=Control(L"BUTTON",L"Chia lưới",WS_TABSTOP,GridView);
         bossToggle=Control(L"BUTTON",L"Tự vào khu boss",WS_TABSTOP|BS_AUTOCHECKBOX,BossToggle);
         bossMapSelect=Control(WC_COMBOBOXW,L"",WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,BossMap);
-        ReadBossSettings();
+        bossNameSelect=Control(WC_COMBOBOXW,L"",WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,BossName);
+        ReadBossSettings();RefreshBossNames();
         SendMessageW(bossToggle,BM_SETCHECK,bossEnabled?BST_CHECKED:BST_UNCHECKED,0);
         mapInput=Control(L"EDIT",L"",WS_TABSTOP|ES_AUTOHSCROLL,0,WS_EX_CLIENTEDGE);
         SendMessageW(mapInput,EM_SETLIMITTEXT,128,0);
@@ -958,7 +962,7 @@ struct App {
                             args->get_NavigationId(&navigation); return S_OK;
                         }).Get(), &navStart);
                         web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
-                            if(gameOnly)SetEcoMode(ecoMode);
+                            if(gameOnly){SetEcoMode(ecoMode);ConfigureBossSocket();}
                             if(!graphicsSmokeReport.empty()) {
                                 BOOL success{};args->get_IsSuccess(&success);
                                 if(!success){Complete(L"Không tải được trang chuẩn bị setting.");return S_OK;}
@@ -989,13 +993,13 @@ struct App {
                             args->put_Handled(TRUE); Status(L"Liên kết mở cửa sổ mới chưa được mở. Dùng trang đăng ký trong ứng dụng."); return S_OK;
                         }).Get(), &popup);
                         if(gameOnly){
-                            auto source=FillSource(112)+L"\n"+FillSource(114)+L"\n"+FillSource(104)+L"\n"+FillSource(115)+L"\n"+FillSource(116)+L"\n"+(ecoReportDir.empty()?L"":FillSource(105))+L"\n"+EcoSource()+L"\n"+FillSource(108)+L"\n"+FillSource(111)
+                            auto source=FillSource(112)+L"\n"+FillSource(114)+L"\n"+FillSource(104)+L"\n"+FillSource(115)+L"\n"+FillSource(116)+L"\n"+FillSource(117)+L"\n"+(ecoReportDir.empty()?L"":FillSource(105))+L"\n"+EcoSource()+L"\n"+FillSource(108)+L"\n"+FillSource(111)
                                 +L"\nBhlCharacterPreset.install("+bhl::JsString(startupLoginCard)+L");";
                             auto hr=web->AddScriptToExecuteOnDocumentCreated(source.c_str(),Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([this](HRESULT error,LPCWSTR)->HRESULT{
                                 if(closing)return S_OK;
                                 if(FAILED(error)){Complete(L"Không cài được cầu nối request game.");return S_OK;}
                                 if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),AreaCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),8);
-                                if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),BossCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),2);
+                                if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),BossCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),3);
                                 if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),InventoryCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),1);
                                 if(hostWindow)PostMessageW(GetAncestor(hostWindow,GA_ROOT),EcoCapabilityMessage,reinterpret_cast<WPARAM>(hostWindow),0);
                                 if(!ecoReportDir.empty())SetTimer(window,7,5000,nullptr);
@@ -1053,7 +1057,7 @@ struct App {
                                 Resize(); StartGame();
                             }
                         } else {
-                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.17</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
+                            web->NavigateToString(L"<!doctype html><html lang='vi'><meta charset='utf-8'><style>body{font:16px Segoe UI;margin:60px;background:#fff;color:#24354c}h1{font-size:28px}p{line-height:1.8}</style><h1>Bát Hoang Manager 1.11.18</h1><p>Bấm <b>Vào game</b> trên mỗi card để mở một cửa sổ riêng và đăng nhập bằng thông tin đã lưu.<br>Các game đang mở vẫn giữ nguyên. Bấm lại card sẽ đưa cửa sổ của card đó lên trước.</p><p>Hoặc nhập thông tin bên trái rồi bấm <b>Mở đăng ký &amp; điền</b>.<br>Bạn tự kiểm tra, chọn đồng ý và bấm tạo tài khoản.</p></html>");
                             EnableWindow(open, TRUE);
                             Status(readOnly ? L"Kho đang ở chế độ chỉ đọc. Có thể nhập thông tin để điền form." : L"Sẵn sàng. Lưu card chỉ lưu trên máy; mở đăng ký sẽ điền form trên website."); Resize();
                         }
@@ -1137,6 +1141,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
             case EditCard: app->EditSelected(); break; case HidePanel: app->ClosePanel(); break;
             case AreaApply:app->BeginAreaBatch();break;
             case TravelApply:app->TravelAll();break;
+            case BossName:if(HIWORD(w)==CBN_SELCHANGE)app->SelectBossName();break;
             case BossMap:if(HIWORD(w)==CBN_SELCHANGE)app->SelectBossMap();break;
             case BossToggle:app->ToggleBossWatch();break;
             case MapAdd:case MapEdit:app->BeginMapLookup(LOWORD(w)==MapEdit);break;
@@ -1151,8 +1156,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
         case WM_MEASUREITEM: reinterpret_cast<MEASUREITEMSTRUCT*>(l)->itemHeight = app->D(58); return TRUE;
         case WM_CTLCOLORSTATIC: SetBkMode(reinterpret_cast<HDC>(w),TRANSPARENT); SetTextColor(reinterpret_cast<HDC>(w),RGB(32,48,69)); return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
         case WM_TIMER:
-            if(w==13&&app->gameOnly)app->PollBossWatch(0);
-            else if(w==12&&!app->restartSmokeReport.empty()){std::ofstream(app->restartSmokeReport)<<"{\"passed\":false,\"error\":\"Restart fixture timed out\"}";PostMessageW(window,WM_CLOSE,0,0);}
+            if(w==12&&!app->restartSmokeReport.empty()){std::ofstream(app->restartSmokeReport)<<"{\"passed\":false,\"error\":\"Restart fixture timed out\"}";PostMessageW(window,WM_CLOSE,0,0);}
             else if (w == 11) app->PollUpdateCheck();
             else if (w == 1 && app->busy) app->Complete(app->openingGame ? L"Hết thời gian chờ. Chưa xác nhận vào game; hãy kiểm tra màn hình và thông tin tài khoản." : L"Trang phản hồi quá lâu. Chưa xác nhận điền form; hãy kiểm tra rồi thử lại.");
             else if (w == 2) app->PollLogin();
@@ -1177,7 +1181,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM w, LPARAM l) {
                 return app->ReceiveTravelName(reinterpret_cast<const COPYDATASTRUCT*>(l));
             return FALSE;
         case BossCapabilityMessage:
-            for(auto& g:app->gameProcesses)if(g.active&&g.panel==reinterpret_cast<HWND>(w)){g.bossCapable=l==2;if(l==1&&g.child)PostMessageW(g.child,BossModeMessage,reinterpret_cast<WPARAM>(app->window),0);app->SyncBossMode(g);break;}
+            for(auto& g:app->gameProcesses)if(g.active&&g.panel==reinterpret_cast<HWND>(w)){g.bossCapable=l==3;if(!g.bossCapable&&g.child)PostMessageW(g.child,BossModeMessage,reinterpret_cast<WPARAM>(app->window),l==2?static_cast<LPARAM>(static_cast<UINT_PTR>(app->bossGeneration)<<32):0);app->SyncBossMode(g);break;}
             return 0;
         case BossModeMessage:
             if(app->gameOnly&&app->hostWindow&&reinterpret_cast<HWND>(w)==GetAncestor(app->hostWindow,GA_ROOT))
@@ -1330,7 +1334,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance; wc.lpszClassName = className.c_str();
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION); wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
             RegisterClassExW(&wc);
-            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.17";
+            auto windowTitle = app.gameOnly ? L"Bát Hoang Lục — " + app.startupLoginCard : L"Bát Hoang Manager 1.11.18";
             RECT hostBounds{};if(app.hostWindow)GetClientRect(app.hostWindow,&hostBounds);
             DWORD style=app.hostWindow ? WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(0,wc.lpszClassName,windowTitle.c_str(),style,

@@ -1,4 +1,5 @@
 #include "../src/core.h"
+#include "../src/boss_schedule.h"
 #include "../src/ocr.h"
 #include <iostream>
 #include <fstream>
@@ -79,7 +80,19 @@ int wmain(int argc, wchar_t** argv) {
             LocalFree(args);
         }
         std::cout << "PASS Windows process argument quoting\n";
-        std::cout << "10/10 native checks passed\n";
+        bhl::BossSchedule schedule;
+        constexpr auto snake=bhl::BossChoice::KimHoan;
+        constexpr unsigned start=7*3600; // 14:00 in UTC+7
+        Check(schedule.Observe(snake,1,start-600,1000)==0,"Pre-wave skull triggered.");
+        Check(schedule.Observe(snake,1,start-1,600000)==0,"Baseline changed after observation gap.");
+        Check(schedule.Observe(snake,1,start,601000)==0,"Old skull attributed to new wave.");
+        Check(schedule.Observe(snake,9,start+1,602000)==8,"New shard was not selected.");
+        Check(schedule.Observe(snake,25,start+2,603000)==24,"Multiple new shards lost.");
+        Check(schedule.Observe(snake,1,start+3,604000)==0,"Vanished skull retained.");
+        Check(!bhl::BossHour(bhl::BossChoice::SonTieu,14),"Wrong boss schedule.");
+        Check(schedule.Observe(snake,33,start+61,662000)==0,"Stale observation treated as a new skull.");
+        Check(schedule.Observe(snake,41,start+62,663000)==8,"Fresh in-hour skull was missed.");
+        std::cout << "PASS boss schedule and pre-existing shard exclusion\n11/11 native checks passed\n";
         if (argc == 4) {
             std::ifstream image(std::filesystem::path(argv[3]),std::ios::binary);
             Check(image.good(),"Cannot open OCR image fixture.");
