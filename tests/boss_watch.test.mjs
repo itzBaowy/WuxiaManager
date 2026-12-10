@@ -94,3 +94,16 @@ test('named destination uses the exact boss type once per wave, independent of t
     assert.equal(c.moves.length,1);
   }
 });
+
+test('VIP skulls cannot trigger the local watcher or a queued boss command',()=>{
+  const c=card();
+  c.put(c.rows[1]+8,30);c.put(c.rows[2]+8,39);
+  c.mark(1);c.mark(2);c.api.poll();
+  assert.equal(c.fresh(),'CLEAR');
+  for(const area of [31,40])for(const bossType of [0,950,952,963])
+    assert.equal(c.api.follow(2,area,1,bossType),'BLOCKED');
+  assert.deepEqual(c.moves,[]);
+  c.put(c.rows[2]+8,40);
+  assert.equal(c.fresh(),'FOUND|2|41');
+  assert.equal(c.api.enter(),'SENT|2|41');
+});

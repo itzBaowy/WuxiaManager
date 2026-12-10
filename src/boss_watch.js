@@ -15,6 +15,7 @@ globalThis.BhlBossWatch=(()=>{
   ]);
   let next=0,request=null,candidate=null,attempt=null,zone=null,last=null;
   const interval=15000,timeout=8000;
+  const vipArea=area=>area>=31&&area<=40;
   function reset(){next=0;request=null;candidate=null;attempt=null;zone=null;last=null;}
   function context(){
     if(bhlAreaView()!=='READY')return null;
@@ -78,7 +79,7 @@ globalThis.BhlBossWatch=(()=>{
       return '';
     }
     last={view:c.view,stamp};request=null;next=time+interval;
-    const marked=[...rows.keys()].filter(id=>c.byte(rows.get(id),c.o.boss)===1).sort((x,y)=>x-y);
+    const marked=[...rows.keys()].filter(id=>!vipArea(id+1)&&c.byte(rows.get(id),c.o.boss)===1).sort((x,y)=>x-y);
     if(!marked.length){attempt=null;return 'CLEAR';}
     const result=(state,id)=>state+'|'+c.map+'|'+(id+1);
     if(marked.includes(c.mine)){attempt=null;return result('HERE',c.mine);}
@@ -105,6 +106,7 @@ globalThis.BhlBossWatch=(()=>{
   }
   function follow(map,area,wave,bossType=0){
     if(!Number.isInteger(area)||area<1||area>50)return 'STALE';
+    if(vipArea(area))return 'BLOCKED';
     const c=context(),id=area-1;
     if(!c||c.map!==map)return 'OTHER';
     const result=status=>status+'|'+map+'|'+area;

@@ -165,10 +165,10 @@ BOOL AcceptBossBoard(HWND panel,const COPYDATASTRUCT* data){
         if(g.panel!=panel)others|=g.bossMask;
     }
     const auto seconds=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    uint64_t eligible=board.mask;
+    uint64_t eligible=bhl::NonVipBossShards(board.mask);
     if(bossChoice==bhl::BossChoice::HatVuong)eligible &= board.events;
     else if(bossChoice!=bhl::BossChoice::Any)
-        eligible = bossSchedule.Observe(bossChoice,board.mask,seconds,now) & ~board.events;
+        eligible = bossSchedule.Observe(bossChoice,eligible,seconds,now) & ~board.events;
     source->bossBoardAt=now;source->bossMask=eligible;
     const auto current=others|eligible,added=current&~before;
     const auto previous=groupArea;

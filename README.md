@@ -18,6 +18,8 @@ Manager lưu danh sách trên máy trong tệp `travel-maps.dat` ở thư mục 
 
 ## Tự vào khu boss
 
+Manager bỏ qua khu VIP **31–40** khi dò boss trên mọi map. Nếu chỉ các khu này có đầu lâu, Manager tiếp tục chờ.
+
 Trong **Màn hình game**, chọn map cạnh **Tự vào khu boss**, chọn boss ở danh sách bên dưới rồi bật theo dõi. Đưa các card đến map đã chọn bằng **Truyền tống tất cả**. Manager lưu map và lựa chọn boss cho lần mở sau.
 
 **Liệt Dương Sa Mạc** có ba lựa chọn theo tên. Với **Sơn Tiêu Vương** và **Kim Hoàn Xà Vương**, Manager dùng lịch của client theo UTC+7 và so sánh các bản tin bảng khu liên tiếp. Khu đã có đầu lâu trước giờ và còn giữ dấu sẽ được bỏ qua. Một dấu mới trong giờ của boss và không kèm cờ sự kiện sẽ kích hoạt yêu cầu. Bật theo dõi trước giờ xuất hiện để Manager có dữ liệu đối chiếu. Với **Liệt Dương Hạt Vương**, dấu boss cùng cờ sự kiện ở một khu là tín hiệu để gửi yêu cầu theo tên. Khi một card thấy tín hiệu, mọi card trên map đó gọi thao tác tìm khu của đúng ID boss. Trạng thái **đã gửi yêu cầu tìm** xác nhận client đã gửi thao tác.

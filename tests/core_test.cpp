@@ -81,6 +81,10 @@ int wmain(int argc, wchar_t** argv) {
         }
         std::cout << "PASS Windows process argument quoting\n";
         bhl::BossSchedule schedule;
+        for(unsigned area=1;area<=50;++area){
+            const auto bit=std::uint64_t{1}<<(area-1);
+            Check(bhl::NonVipBossShards(bit)==(area>=31&&area<=40?0:bit),"Incorrect VIP shard boundary.");
+        }
         constexpr auto snake=bhl::BossChoice::KimHoan;
         constexpr unsigned start=7*3600; // 14:00 in UTC+7
         Check(schedule.Observe(snake,1,start-600,1000)==0,"Pre-wave skull triggered.");

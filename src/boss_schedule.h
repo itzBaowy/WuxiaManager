@@ -4,6 +4,12 @@
 namespace bhl {
 enum class BossChoice { Any, SonTieu, KimHoan, HatVuong };
 
+constexpr std::uint64_t NonVipBossShards(std::uint64_t mask) {
+    // Displayed shards 31..40 occupy bits 30..39 in the server board.
+    constexpr std::uint64_t vipMask=((std::uint64_t{1}<<10)-1)<<30;
+    return mask & ~vipMask;
+}
+
 // HoursOf(BossDef.Kind) for the two base bosses on Liệt Dương Sa Mạc.
 constexpr bool BossHour(BossChoice choice, unsigned hour) {
     constexpr unsigned son[] = {1,3,7,9,11,13,15,17,19,23};
