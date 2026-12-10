@@ -1,6 +1,7 @@
 struct Destination { int id; const wchar_t* name; };
 static constexpr Destination destinations[] = {
-    {14,L"Vong Hồn Cổ Thành"}, {0,L"Thanh Khê Thôn"}, {2,L"Liệt Dương Sa Mạc"}
+    {14,L"Vong Hồn Cổ Thành"}, {0,L"Thanh Khê Thôn"}, {2,L"Liệt Dương Sa Mạc"},
+    {15,L"Thạch Xà Lĩnh"}
 };
 
 void UpdateTravelStatus() {

@@ -8,7 +8,7 @@ Các card đang chạy được mở lại sau khi khởi động lại; giữ t
 
 ## Truyền tống nhanh
 
-Trong **Màn hình game**, chọn **Khu**, chọn bản đồ rồi bấm **Truyền tống tất cả**. Mỗi lần bấm gửi một lựa chọn tới từng card đang mở. Game xử lý phí, điều kiện di chuyển và khu còn chỗ. Trạng thái “đã gửi” đếm số client chấp nhận yêu cầu. Ba bản đồ hiện có là Vong Hồn Cổ Thành, Thanh Khê Thôn và Liệt Dương Sa Mạc.
+Trong **Màn hình game**, chọn **Khu**, chọn bản đồ rồi bấm **Truyền tống tất cả**. Mỗi lần bấm gửi một lựa chọn tới từng card đang mở. Game xử lý phí, điều kiện di chuyển và khu còn chỗ. Trạng thái “đã gửi” đếm số client chấp nhận yêu cầu. Danh sách gồm Vong Hồn Cổ Thành, Thanh Khê Thôn, Liệt Dương Sa Mạc và Thạch Xà Lĩnh.
 
 ## Dùng trên máy/VPS
 
