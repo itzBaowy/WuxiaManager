@@ -20,7 +20,7 @@ void FinishInventorySmoke(bool pass,const char* reason) {
     if(inventorySmokeReport.empty()||inventorySmokeStage==99)return;
     inventorySmokeStage=99;KillTimer(window,10);
     std::ofstream out(inventorySmokeReport,std::ios::binary);
-    out<<"{\"version\":\"1.11.12\",\"passed\":"<<(pass?"true":"false")
+    out<<"{\"version\":\"1.11.13\",\"passed\":"<<(pass?"true":"false")
        <<",\"reason\":\""<<reason<<"\",\"fixtureOnly\":true,\"realServerRequests\":0,\"itemId\":5611,\"initialCounts\":[2,5],\"alternateItemTotal\":52,\"watchSettingPersisted\":"<<(pass?"true":"false")<<",\"afterDeltaCounts\":[4,5],\"afterCloseLive\":4,\"afterCloseCached\":5}\n";
     out.close();PostMessageW(window,WM_CLOSE,0,0);
 }

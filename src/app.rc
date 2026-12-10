@@ -17,4 +17,5 @@
 112 RCDATA "game_runtime.js"
 113 RCDATA "area_fixture.js"
 114 RCDATA "area_binding.js"
+115 RCDATA "map_travel.js"
 201 RCDATA "launcher-public-key.blob"

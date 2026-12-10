@@ -1,19 +1,17 @@
-# Kiểm chứng 1.11.12
+# Kiểm chứng 1.11.13
 
-## Lưu profile và đọc lại bằng game
+## Truyền tống bản đồ và khu
 
-Ngày 07/12/2026, trang /play/ phục vụ build f9f41f6c515c. Trên profile Chrome thử mới, Manager ghi 36 khóa PlayerPrefs cho tài khoản thử trước khi tải game. Mở client thật bằng chính profile đó, đọc 19 tùy chọn hiển thị và đồ họa qua hàm của game ở màn hình đăng nhập. Cả 19 khớp với preset. Nhánh cài đặt nhân vật trả về trạng thái chờ ở màn hình đăng nhập.
+Ngày 10/12/2026, dùng WebView2 của Manager và một tài khoản đã vào nhân vật để đối chiếu trên client `483416f3863d`. Tra tên bản đồ từ danh mục của client. Quan sát yêu cầu WebSocket sau khi chọn đích và nhận lại bản đồ, khu từ bản tin vào bản đồ của máy chủ.
 
-## Đối chiếu cài đặt nhân vật
+| Đích | Khu trong game | Yêu cầu quan sát được (hex) | Bản đồ và chỉ số khu máy chủ trả về |
+|---|---:|---|---|
+| Vong Hồn Cổ Thành | 2 | 11 1C 02 02 | 14, 1 |
+| Liệt Dương Sa Mạc | 3 | 11 04 04 02 | 2, 2 |
+| Thanh Khê Thôn | 1 | 11 00 00 02 | 0, 0 |
 
-Bộ tra tìm được 79 phương thức, gồm cả các hàm tìm đối tượng ứng dụng, trên từng cặp Web.wasm và global-metadata.dat của build 93e26b68c056 và f9f41f6c515c. Có thể tái lập bằng lệnh sau:
+Thử lại ba đích theo đúng thứ tự trên bằng hàm truyền tống của client mà nút mới gọi. Cả ba lượt có cùng yêu cầu và đích đến như luồng chọn trên bản đồ. Manager dùng kết quả trả về của client cho dòng trạng thái sau mỗi lần bấm. Game quản lý phí và điều kiện truyền tống.
 
-~~~powershell
-node tools/check-area-binding.mjs Web.wasm global-metadata.dat
-~~~
+## Kiểm tra nhiều card
 
-Phép thử trên client thật xác minh được lớp Emberfall.State.GameSession trên build mới. Bài thử mô phỏng kiểm tra đúng tài khoản, các mức hồi phục, lựa chọn đan, áp dụng lại khi quay về màn chọn nhân vật và xử lý dữ liệu không tương thích. Chưa dùng nhân vật thật để kiểm tra lại trang Tự động trong đợt này.
-
-## Build và kiểm thử Manager
-
-Build MSVC x64 thành công. ManagerTests đạt 10/10, AreaTests đạt, UpdaterTests đạt 33/33. Bài --graphics-smoke chạy hai lần trên cùng profile WebView2 riêng, cả hai lần đều xác nhận đã ghi và đọc lại cài đặt. Bộ JavaScript kiểm tra thêm cách ly tùy chọn giữa các tài khoản, định dạng PlayerPrefs, tương thích đổi khu và tối ưu FPS. Xem [kiểm chứng 1.11.11](docs/verification-1.11.11.md).
+Bài thử `--area-smoke` chạy hai tiến trình WebView cục bộ, giữ một card ở nền. Bấm hai lệnh truyền tống liên tiếp với bản đồ và số khu khác nhau, xác nhận cả hai card xử lý đúng thứ tự và đúng đích. Chạy thực tế trên máy chủ game dùng một tài khoản. 53 bài kiểm tra JavaScript, 10 bài kiểm tra Manager, bộ kiểm tra khu và 33 bài kiểm tra updater đều đạt.

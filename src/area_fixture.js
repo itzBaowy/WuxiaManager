@@ -40,3 +40,14 @@ window.efUnity={Module:{
     if(fixtureRequests===1){fixtureArea=22;opened=false;}
   }
 }};
+
+// Host integration check for two consecutive map commands, including map ID zero.
+let fixtureTravelCount=0;
+globalThis.bhlMapTravel=(map,name,area)=>{
+  ++fixtureTravelCount;
+  const ok=fixtureTravelCount===1
+    ? map===14 && name==='Vong Hồn Cổ Thành' && area===2
+    : fixtureTravelCount===2 && window.fixtureFirstTravel && map===0 && name==='Thanh Khê Thôn' && area===1;
+  if(fixtureTravelCount===1)window.fixtureFirstTravel=ok;
+  return ok?'HANDLED':'BLOCKED';
+};

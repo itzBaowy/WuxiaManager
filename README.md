@@ -6,6 +6,10 @@ Góc trên bên phải hiển thị **Phiên bản** đang chạy và nút **Ki�
 
 Các card đang chạy được mở lại sau khi khởi động lại; giữ thư mục dữ liệu, chế độ tiết kiệm, tùy chọn software rendering và các đường dẫn báo cáo đã chọn. Phiên game ngắt rồi kết nối lại, không giữ nguyên tiến trình/kết nối server. Không truyền mật khẩu qua dòng lệnh. Tải/xác minh lỗi thì giữ Manager và các game hiện tại; chỉ bắt đầu đóng khi tiến trình cập nhật đã xác nhận sẵn sàng. Tiến trình cập nhật chờ Manager và các game cũ thoát, mở bản mới rồi xác nhận cửa sổ chính. Nếu bản mới thoát trước khi xác nhận khởi động, mở lại binary cũ với cùng card/tùy chọn và cách ly phiên bản lỗi.
 
+## Truyền tống nhanh
+
+Trong **Màn hình game**, chọn **Khu**, chọn bản đồ rồi bấm **Truyền tống tất cả**. Mỗi lần bấm gửi một lựa chọn tới từng card đang mở. Game xử lý phí, điều kiện di chuyển và khu còn chỗ. Trạng thái “đã gửi” đếm số client chấp nhận yêu cầu. Ba bản đồ hiện có là Vong Hồn Cổ Thành, Thanh Khê Thôn và Liệt Dương Sa Mạc.
+
 ## Dùng trên máy/VPS
 
 1. Tải ZIP `BatHoangManager-Setup-<version>.zip` trong [Releases](https://github.com/itzBaowy/WuxiaManager/releases/latest).
