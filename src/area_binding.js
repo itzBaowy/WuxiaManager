@@ -1,19 +1,21 @@
 // Unity wasm32 / IL2CPP metadata v39. Resolve methods and fields from this
 // instance's registered assemblies. No game release IDs or method-table slots.
-globalThis.bhlCreateGameBinding = (features) => {
-  const cache=new WeakMap();
+globalThis.bhlCreateGameBinding = (() => {
+  const layouts=new WeakMap();
   const core=[
     ['mscorlib.dll','System.Runtime.InteropServices','Marshal',
       {text:['PtrToStringAnsi','ptr']},{}],
-    ['mscorlib.dll','System','Type',{type:['GetType','typeName']},{}],
+    ['mscorlib.dll','System','Type',{type:['GetType','typeName'],typeChecked:['GetType','typeName','throwOnError']},{}],
     ['UnityEngine.CoreModule.dll','UnityEngine','Object',
-      {find:['FindFirstObjectByType','type','findObjectsInactive']},{}]
+      {find:['FindFirstObjectByType','type','findObjectsInactive'],
+       findAll:['FindObjectsByType','type','findObjectsInactive','sortMode']},{}]
   ];
-  const assemblies=core.concat(features);
-
-
-  function resolve(module){
-    const bytes=module.HEAPU8, words=module.HEAPU32,table=module.asm.__indirect_function_table;
+  const alternatives=new Map([['typeChecked','type'],['findAll','find']]);
+  function resolve(module,assemblies){
+    const bytes=module.HEAPU8, words=module.HEAPU32,tables=Object.values(module.asm)
+      .filter(value=>value instanceof WebAssembly.Table);
+    if(tables.length!==1) return null;
+    const table=tables[0];
     const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     const u32=a=>dv.getUint32(a,true), u16=a=>dv.getUint16(a,true);
     const fail=()=>{throw Error('Incompatible game metadata');};
@@ -22,17 +24,22 @@ globalThis.bhlCreateGameBinding = (features) => {
       if(start<base+380||start+length>bytes.length||!count||(stride&&length!==count*stride))fail();
       return {start,count,end:start+length};
     }
-    let strings,methods,params,fields,types,images;
-    for(let i=words.indexOf(0xfab11baf);i>=0;i=words.indexOf(0xfab11baf,i+1)){
-      const base=i*4;
-      if(words[i+1]!==39||words[i+2]!==380)continue;
-      try{
-        strings=section(base,2,0);methods=section(base,5,30);params=section(base,10,10);
-        fields=section(base,11,10);types=section(base,19,76);images=section(base,20,36);
-        break;
-      }catch{images=null;}
+    let layout=layouts.get(module);
+    if(!layout){
+      let strings,methods,params,fields,types,images,metadata;
+      for(let i=words.indexOf(0xfab11baf);i>=0;i=words.indexOf(0xfab11baf,i+1)){
+        const base=i*4;
+        if(words[i+1]!==39||words[i+2]!==380)continue;
+        try{
+          strings=section(base,2,0);methods=section(base,5,30);params=section(base,10,10);
+          fields=section(base,11,10);types=section(base,19,76);images=section(base,20,36);
+          metadata=base;break;
+        }catch{images=null;}
+      }
+      if(!images)fail();
+      layout={strings,methods,params,fields,types,images,metadata,modules:new Map()};
     }
-    if(!images||!table)fail();
+    const {strings,methods,params,fields,types,images,metadata,modules}=layout;
     function stringIs(at,name,end){
       if(at<0||at+name.length>=end||bytes[at+name.length]!==0)return false;
       for(let i=0;i<name.length;i++)if(bytes[at+i]!==name.charCodeAt(i))return false;
@@ -50,16 +57,38 @@ globalThis.bhlCreateGameBinding = (features) => {
     }
     // Adjacent count/pointer pairs in Il2CppMetadataRegistration describe
     // per-type field offsets and type sizes. Reject ambiguous candidates.
-    let fieldTables=0;
-    for(let i=words.indexOf(types.count);i>=0;i=words.indexOf(types.count,i+1)){
-      if(words[i+2]!==types.count)continue;
-      if(!words[i+1]||words[i+1]%4||!words[i+3]||words[i+3]%4||
-         words[i+1]+types.count*4>bytes.length||words[i+3]+types.count*4>bytes.length)continue;
-      if(fieldTables&&fieldTables!==words[i+1])fail();
-      fieldTables=words[i+1];
+    let fieldTables=layout.fieldTables;
+    if(!fieldTables){
+      fieldTables=0;
+      for(let i=words.indexOf(types.count);i>=0;i=words.indexOf(types.count,i+1)){
+        if(words[i+2]!==types.count)continue;
+        if(!words[i+1]||words[i+1]%4||!words[i+3]||words[i+3]%4||
+           words[i+1]+types.count*4>bytes.length||words[i+3]+types.count*4>bytes.length)continue;
+        if(fieldTables&&fieldTables!==words[i+1])fail();
+        fieldTables=words[i+1];
+      }
+      if(!fieldTables){
+        // Optimized clients can omit the registration pairs. Match the complete
+        // static field vector to the metadata, including every empty type.
+        const counts=Uint16Array.from({length:types.count},(_,i)=>u16(row(types,i,76)+56));
+        const first=counts.findIndex(n=>n>0),empty=counts.indexOf(0);
+        if(first<0||empty<0)fail();
+        for(let j=1;j+types.count<=metadata/4;j++){
+          if(!words[j+first]||words[j+empty])continue;
+          let k=0;
+          for(;k<counts.length;k++){
+            const ptr=words[j+k],n=counts[k];
+            if(n===0?ptr!==0:(!ptr||ptr%4||ptr+n*4>metadata))break;
+          }
+          if(k!==counts.length)continue;
+          if(fieldTables)fail();
+          fieldTables=j*4;
+        }
+        if(!fieldTables)fail();
+      }
+      layout.fieldTables=fieldTables;
+      layouts.set(module,layout);
     }
-    if(!fieldTables)fail();
-    const modules=new Map();
     function assembly(name){
       if(modules.has(name))return modules.get(name);
       let result;
@@ -102,6 +131,7 @@ globalThis.bhlCreateGameBinding = (features) => {
       if(type<0)fail();
       const t=row(types,type,76);
       for(const [key,[name,...parameters]] of Object.entries(wantedMethods)){
+        if(alternatives.has(key)&&slots[alternatives.get(key)])continue;
         for(let i=0;i<u16(t+52);i++){
           const m=row(methods,u32(t+24)+i,30);
           if(!named(m,name)||u16(m+4)!==type||u16(m+16)!==65535||u16(m+28)!==parameters.length)continue;
@@ -114,7 +144,7 @@ globalThis.bhlCreateGameBinding = (features) => {
           if(typeof fn!=='function'||fn.length!==arity)fail();
           slots[key]=slot;
         }
-        if(!slots[key])fail();
+        if(!slots[key]&&!(key==='type'&&wantedMethods.typeChecked||key==='find'&&wantedMethods.findAll))fail();
       }
       for(const [key,spec] of Object.entries(wantedFields)){
         const byteField=Array.isArray(spec)&&spec[1]==='byte';
@@ -135,14 +165,17 @@ globalThis.bhlCreateGameBinding = (features) => {
     }
     return {slots,offsets};
   }
-  return module=>{
-    if(cache.has(module))return cache.get(module);
-    let result=null;
-    try{result=resolve(module);}catch{}
-    if(result)cache.set(module,result);
-    return result;
+  return features=>{
+    const cache=new WeakMap(),assemblies=core.concat(features);
+    return module=>{
+      if(cache.has(module))return cache.get(module);
+      let result=null;
+      try{result=resolve(module,assemblies);}catch{}
+      if(result)cache.set(module,result);
+      return result;
+    };
   };
-};
+})();
 
 globalThis.bhlAreaBinding=bhlCreateGameBinding([
     ['Emberfall.Boot.dll','Emberfall.Boot','EmberfallApp',{}, {session:'session',ui:'ui'}],

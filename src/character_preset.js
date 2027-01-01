@@ -83,7 +83,6 @@ globalThis.BhlCharacterPreset = (() => {
       return heap[address/4];
     };
     const app=BhlGameRuntime.findApp(module,slots);
-    const stack=module.asm;
     if(!app)return null;
     const session=word(app+layout.appSession);
     if(!session)return null;
@@ -110,12 +109,8 @@ globalThis.BhlCharacterPreset = (() => {
       (set,value)=>module.dynCall_viii(set,session,value,0));
     if(module.dynCall_iii(slots.pathOn,session,0)){
       // QuestAutoPath takes Nullable<bool>. Its constructor stores hasValue and value as two bytes.
-      const mark=stack.stackSave();
-      try {
-        const flag=stack.stackAlloc(2);
-        module.HEAPU8.set([1,0],flag);
-        module.dynCall_viii(slots.setQuestPath,session,flag,0);
-      } finally { stack.stackRestore(mark); }
+      BhlGameRuntime.withBytes(module,new Uint8Array([1,0]),flag=>
+        module.dynCall_viii(slots.setQuestPath,session,flag,0));
       if(module.dynCall_iii(slots.pathOn,session,0))throw Error('Game chưa tắt tự tìm đường.');
     }
     const delay=()=>module.dynCall_iii(slots.delay,session,0);
